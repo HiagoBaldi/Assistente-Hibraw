@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Leme</title>
+<title>Hibraw</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -125,7 +125,7 @@ textarea{min-height:140px;font:12px ui-monospace,Consolas,monospace}
 </head>
 <body>
 <header class="top"><div class="top-in">
-  <div class="brand-row"><div class="brand"><i></i><span id="marca">Leme</span></div><span class="sp"></span><span class="status" id="status">Carregando</span></div>
+  <div class="brand-row"><div class="brand"><i></i><span id="marca">Hibraw</span></div><span class="sp"></span><span class="status" id="status">Carregando</span></div>
   <nav id="nav" aria-label="Seções"></nav>
 </div></header>
 <main id="main"><p class="load">Carregando seus dados…</p></main>
@@ -157,7 +157,7 @@ const nomeDe=(l,id)=>(l.find(x=>x.id===id)||{}).nome||'';
 const FATIAS=['cfg','contas','cats','rec','eventos','tarefas','pessoas'];
 function vazio(){
   const c=(nome,tipo)=>({id:uid(),nome,tipo});
-  return {cfg:{nome:'Leme',antec:3,exemplo:false},contas:[],rec:[],eventos:[],tarefas:[],pessoas:[],tx:[],
+  return {cfg:{nome:'Hibraw',antec:3,exemplo:false},contas:[],rec:[],eventos:[],tarefas:[],pessoas:[],tx:[],
     cats:[c('Moradia','desp'),c('Alimentação','desp'),c('Transporte','desp'),c('Saúde','desp'),c('Lazer','desp'),c('Contas e serviços','desp'),c('Impostos','desp'),c('Salário','rec'),c('Vendas','rec'),c('Outras receitas','rec')]};
 }
 function exemplos(){
