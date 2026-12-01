@@ -1,0 +1,223 @@
+// Entende uma mensagem em português (com o Claude, pelo AI Gateway do Netlify),
+// grava no banco do Hibraw e devolve o texto de confirmação para o WhatsApp.
+import Anthropic from "@anthropic-ai/sdk";
+import { comFatias, db, uid } from "./dados.mjs";
+
+/* ---------- datas e valores (mesmas regras da página) ---------- */
+const p2 = (n) => String(n).padStart(2, "0");
+const iso = (d) => d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate());
+const dt = (s) => { const a = s.split("-").map(Number); return new Date(a[0], a[1] - 1, a[2]); };
+const addMeses = (s, n, dia) => {
+  const d = dt(s), y = d.getFullYear(), m = d.getMonth() + n, ult = new Date(y, m + 1, 0).getDate();
+  return iso(new Date(y, m, Math.min(dia || d.getDate(), ult)));
+};
+const difDias = (a, b) => Math.round((dt(a) - dt(b)) / 864e5);
+const dataValida = (s) => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(dt(s)) && iso(dt(s)) === s;
+const horaValida = (s) => typeof s === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
+const brl = (c) => (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const fmtDia = (s) => s.slice(8, 10) + "/" + s.slice(5, 7);
+const centavos = (v) => Math.round(Number(v) * 100);
+export const hojeBR = () =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+const diaSemana = (s) => dt(s).toLocaleDateString("pt-BR", { weekday: "long" });
+
+const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+const acharNome = (lista, nome) => {
+  const n = norm(nome);
+  if (!n) return null;
+  return lista.find((x) => norm(x.nome) === n) || lista.find((x) => norm(x.nome).includes(n) || n.includes(norm(x.nome))) || null;
+};
+
+/* ---------- o que o modelo pode devolver ---------- */
+const FERRAMENTA = {
+  name: "registrar",
+  description: "Registra no Hibraw tudo o que a pessoa pediu na mensagem. Uma mensagem pode ter várias ações.",
+  input_schema: {
+    type: "object",
+    properties: {
+      acoes: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            tipo: { type: "string", enum: ["gasto", "receita", "tarefa", "compromisso", "conta", "resumo", "ajuda", "nao_entendi"] },
+            descricao: { type: "string", description: "gasto/receita: descrição curta com inicial maiúscula, ex. 'Mercado', 'Salário'" },
+            valor: { type: "number", description: "gasto/receita: valor em reais. Se parcelado, o valor de CADA parcela (divida o total pelo número de parcelas)" },
+            data: { type: "string", description: "AAAA-MM-DD. gasto/receita: data do pagamento ou vencimento. compromisso: dia" },
+            pago: { type: "boolean", description: "gasto/receita: true se já foi pago/recebido/comprado; false se é uma conta a pagar ou valor a receber no futuro" },
+            categoria: { type: "string", description: "nome exato de uma das categorias existentes que melhor combina, ou vazio" },
+            conta: { type: "string", description: "nome exato de uma conta ou cartão existente citado na mensagem, ou vazio" },
+            parcelas: { type: "integer", description: "gasto parcelado: número de parcelas mensais" },
+            titulo: { type: "string", description: "tarefa ou compromisso" },
+            prazo: { type: "string", description: "tarefa: AAAA-MM-DD ou vazio" },
+            prioridade: { type: "string", enum: ["Normal", "Alta", "Urgente"] },
+            projeto: { type: "string", description: "tarefa: projeto ou área, se citado" },
+            inicio: { type: "string", description: "compromisso: HH:MM" },
+            fim: { type: "string", description: "compromisso: HH:MM" },
+            local: { type: "string" },
+            repete: { type: "string", enum: ["", "semanal", "mensal"] },
+            nome: { type: "string", description: "conta: nome da conta bancária ou do cartão a cadastrar" },
+            tipo_conta: { type: "string", enum: ["Conta corrente", "Poupança", "Cartão de crédito", "Dinheiro"] },
+            saldo_inicial: { type: "number", description: "conta: saldo inicial em reais" },
+            dia_vencimento: { type: "integer", description: "cartão: dia do vencimento da fatura" },
+            mes: { type: "string", description: "resumo: AAAA-MM" },
+            pergunta: { type: "string", description: "nao_entendi: pergunta curta para a pessoa esclarecer" },
+          },
+          required: ["tipo"],
+        },
+      },
+    },
+    required: ["acoes"],
+  },
+};
+
+function instrucoes(hoje, cats, contas) {
+  return `Você é o assistente do Hibraw, um painel pessoal de finanças, agenda e tarefas. A pessoa escreve pelo WhatsApp, em português, e você transforma a mensagem em ações chamando a ferramenta "registrar".
+
+Hoje é ${diaSemana(hoje)}, ${hoje} (horário de Brasília). Resolva datas relativas ("ontem", "amanhã", "sexta", "dia 10") a partir de hoje; "dia 10" sem mês é o próximo dia 10.
+
+Categorias existentes (nome · tipo): ${cats.map((c) => `${c.nome} · ${c.tipo === "rec" ? "receita" : "despesa"}`).join("; ") || "nenhuma"}.
+Contas e cartões existentes: ${contas.map((c) => `${c.nome} (${c.tipo})`).join("; ") || "nenhum"}.
+
+Regras:
+- "gastei", "paguei", "comprei" = gasto com pago=true e data de hoje se nenhuma for dita.
+- Conta a pagar no futuro ("a luz vence dia 10", "tenho que pagar") = gasto com pago=false e a data do vencimento.
+- "recebi" = receita com pago=true. "vou receber" = receita com pago=false.
+- Compra no cartão de crédito = gasto pago=true com conta = nome do cartão.
+- Escolha a categoria só entre as existentes; se nenhuma servir, deixe vazio. Use o tipo certo (despesa para gasto, receita para receita).
+- Só preencha "conta" com uma das contas existentes. Para cadastrar uma conta ou cartão novo, use o tipo "conta".
+- Nunca invente valores, datas ou nomes. Se faltar o valor de um gasto ou receita, use "nao_entendi" com uma pergunta curta.
+- "quanto gastei", "resumo", "como está o mês" = resumo.
+- "ajuda", "o que você faz", "oi" = ajuda.`;
+}
+
+async function interpretar(texto, hoje, cats, contas) {
+  const anthropic = new Anthropic(); // credenciais injetadas pelo AI Gateway do Netlify
+  // A lista de modelos do gateway muda com o tempo: tenta o configurado e, se não existir, os seguintes.
+  const modelos = [...new Set([process.env.HIBRAW_MODELO, "claude-haiku-5-5", "claude-sonnet-5-5"].filter(Boolean))];
+  let r, ultimoErro;
+  for (const model of modelos) {
+    try {
+      r = await anthropic.messages.create({
+        model,
+        max_tokens: 1500,
+        system: instrucoes(hoje, cats, contas),
+        tools: [FERRAMENTA],
+        tool_choice: { type: "tool", name: "registrar" },
+        messages: [{ role: "user", content: texto.slice(0, 2000) }],
+      });
+      break;
+    } catch (e) {
+      ultimoErro = e;
+      if (e?.status !== 404 && e?.status !== 400) throw e;
+      console.warn(`assistente: modelo ${model} indisponível, tentando o próximo`);
+    }
+  }
+  if (!r) throw ultimoErro;
+  const uso = r.content.find((b) => b.type === "tool_use");
+  return Array.isArray(uso?.input?.acoes) ? uso.input.acoes.slice(0, 10) : [];
+}
+
+const AJUDA = `Oi! Eu registro tudo no Hibraw para você. Exemplos:
+• gastei 50 no mercado
+• paguei 120 de internet no Nubank
+• comprei uma TV de 3000 em 10x no cartão Nubank
+• conta de luz de 230 vence dia 10
+• recebi 3500 de salário
+• tarefa: mandar documentos ao contador até sexta, urgente
+• reunião com João amanhã às 15h
+• novo cartão Nubank, vence dia 5
+• quanto gastei este mês?`;
+
+function resumoDoMes(tx, mes) {
+  const l = tx.filter((t) => t.data.startsWith(mes));
+  const som = (f) => l.filter(f).reduce((a, t) => a + t.valor, 0);
+  const rec = som((t) => t.tipo === "rec" && t.pago), pago = som((t) => t.tipo === "desp" && t.pago);
+  const aPagar = som((t) => t.tipo === "desp" && !t.pago), aReceber = som((t) => t.tipo === "rec" && !t.pago);
+  return { l, rec, pago, aPagar, aReceber };
+}
+
+export async function processarMensagem(texto) {
+  const hoje = hojeBR();
+  // Contexto para o modelo (sem travar nada enquanto ele pensa).
+  const ctx = {};
+  for (const l of await db().sql`SELECT id, v FROM fatias WHERE id IN ('cats', 'contas')`) ctx[l.id] = l.v;
+  const acoes = await interpretar(texto, hoje, ctx.cats || [], ctx.contas || []);
+  if (!acoes.length) return "Não entendi. Mande \"ajuda\" para ver exemplos.";
+  return aplicarAcoes(acoes, hoje);
+}
+
+// Grava as ações já interpretadas e monta a resposta. Separado da IA para poder ser testado sozinho.
+export async function aplicarAcoes(acoes, hoje = hojeBR()) {
+  return comFatias(["cats", "contas", "tarefas", "eventos"], async (ds, mudou, extra) => {
+    const linhas = [];
+    for (const a of acoes) {
+      if (a.tipo === "gasto" || a.tipo === "receita") {
+        const tipo = a.tipo === "gasto" ? "desp" : "rec";
+        const valor = centavos(a.valor);
+        if (!(valor > 0)) { linhas.push(`❓ Qual o valor de "${a.descricao || a.tipo}"?`); continue; }
+        const data = dataValida(a.data) ? a.data : hoje;
+        const pago = typeof a.pago === "boolean" ? a.pago : data <= hoje;
+        const cat = acharNome(ds.cats.filter((c) => c.tipo === tipo), a.categoria) || acharNome(ds.cats, a.categoria);
+        const conta = acharNome(ds.contas, a.conta);
+        const n = Math.min(48, Math.max(1, parseInt(a.parcelas) || 1));
+        const desc = String(a.descricao || (tipo === "desp" ? "Gasto" : "Receita")).slice(0, 80);
+        const dia = dt(data).getDate();
+        for (let i = 0; i < n; i++) {
+          const d = addMeses(data, i, dia), id = "tx-" + d.slice(0, 7);
+          const fatia = await extra(id);
+          fatia.push({ id: uid(), desc: n > 1 ? `${desc} (${i + 1}/${n})` : desc, valor, tipo, catId: cat ? cat.id : "",
+            contaId: conta ? conta.id : "", pessoaId: "", data: d, pago: i === 0 ? pago : false, origem: "whatsapp" });
+          mudou.add(id);
+        }
+        let l = `✅ ${tipo === "desp" ? "Gasto" : "Receita"}: ${desc} · ${n > 1 ? `${n}x de ${brl(valor)}` : brl(valor)} · ${cat ? cat.nome : "Sem categoria"}`;
+        if (conta) l += ` · ${conta.nome}`;
+        l += ` · ${fmtDia(data)} · ${pago ? (tipo === "desp" ? "pago" : "recebido") : "pendente"}`;
+        if (a.conta && !conta) l += `\n   (não achei a conta "${a.conta}", lancei sem conta)`;
+        linhas.push(l);
+      } else if (a.tipo === "tarefa") {
+        if (!a.titulo) { linhas.push("❓ Qual é a tarefa?"); continue; }
+        const prazo = dataValida(a.prazo) ? a.prazo : "";
+        const prio = ["Normal", "Alta", "Urgente"].includes(a.prioridade) ? a.prioridade : "Normal";
+        ds.tarefas.push({ id: uid(), titulo: String(a.titulo).slice(0, 120), prazo, prio, proj: String(a.projeto || "").slice(0, 40), feito: false });
+        mudou.add("tarefas");
+        linhas.push(`📝 Tarefa: ${a.titulo}${prazo ? ` · prazo ${fmtDia(prazo)}` : ""}${prio !== "Normal" ? ` · ${prio}` : ""}`);
+      } else if (a.tipo === "compromisso") {
+        if (!a.titulo || !dataValida(a.data)) { linhas.push("❓ Qual o compromisso e em que dia?"); continue; }
+        const ini = horaValida(a.inicio) ? a.inicio : "", fim = horaValida(a.fim) ? a.fim : "";
+        const freq = ["semanal", "mensal"].includes(a.repete) ? a.repete : "";
+        ds.eventos.push({ id: uid(), titulo: String(a.titulo).slice(0, 120), data: a.data, ini, fim, local: String(a.local || "").slice(0, 120), freq, ate: "", pessoaId: "" });
+        mudou.add("eventos");
+        linhas.push(`📅 Agenda: ${a.titulo} · ${diaSemana(a.data)}, ${fmtDia(a.data)}${ini ? ` às ${ini}` : ""}${freq ? ` · repete ${freq === "semanal" ? "toda semana" : "todo mês"}` : ""}`);
+      } else if (a.tipo === "conta") {
+        const nome = String(a.nome || "").trim().slice(0, 60);
+        if (!nome) { linhas.push("❓ Qual o nome da conta ou do cartão?"); continue; }
+        if (ds.contas.some((c) => norm(c.nome) === norm(nome))) { linhas.push(`ℹ️ "${nome}" já está cadastrado.`); continue; }
+        const tipoConta = ["Conta corrente", "Poupança", "Cartão de crédito", "Dinheiro"].includes(a.tipo_conta) ? a.tipo_conta : "Conta corrente";
+        const venc = Number.isInteger(a.dia_vencimento) && a.dia_vencimento >= 1 && a.dia_vencimento <= 31 ? String(a.dia_vencimento) : "";
+        ds.contas.push({ id: uid(), nome, tipo: tipoConta, saldo: centavos(a.saldo_inicial) || 0, venc });
+        mudou.add("contas");
+        linhas.push(`💳 ${tipoConta === "Cartão de crédito" ? "Cartão" : "Conta"} cadastrado: ${nome}${venc ? ` · vence dia ${venc}` : ""}`);
+      } else if (a.tipo === "resumo") {
+        const mes = /^\d{4}-\d{2}$/.test(a.mes || "") ? a.mes : hoje.slice(0, 7);
+        const r = resumoDoMes(await extra("tx-" + mes), mes);
+        const porCat = {};
+        r.l.filter((t) => t.tipo === "desp").forEach((t) => {
+          const k = (ds.cats.find((c) => c.id === t.catId) || {}).nome || "Sem categoria";
+          porCat[k] = (porCat[k] || 0) + t.valor;
+        });
+        const top = Object.entries(porCat).sort((x, y) => y[1] - x[1]).slice(0, 3);
+        const atrasados = r.l.filter((t) => !t.pago && t.tipo === "desp" && t.data < hoje);
+        let l = `📊 ${mes.slice(5, 7)}/${mes.slice(0, 4)}\nRecebido: ${brl(r.rec)}\nPago: ${brl(r.pago)}\nSaldo: ${brl(r.rec - r.pago)}\nA pagar: ${brl(r.aPagar)}\nA receber: ${brl(r.aReceber)}`;
+        if (top.length) l += `\nMaiores gastos: ${top.map(([k, v]) => `${k} ${brl(v)}`).join(", ")}`;
+        if (atrasados.length) l += `\n⚠️ ${atrasados.length} conta(s) atrasada(s): ${brl(atrasados.reduce((s, t) => s + t.valor, 0))}`;
+        linhas.push(l);
+      } else if (a.tipo === "ajuda") {
+        linhas.push(AJUDA);
+      } else {
+        linhas.push(`❓ ${a.pergunta || "Não entendi. Mande \"ajuda\" para ver exemplos."}`);
+      }
+    }
+    return linhas.join("\n");
+  });
+}

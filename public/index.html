@@ -186,9 +186,64 @@ function exemplos(){
 let S=vazio();
 const U={mes:hoje().slice(0,7),busca:'',agMes:hoje().slice(0,7),agDia:hoje(),tarVer:'pendentes'};
 
-/* ---------- armazenamento: conta (db) ou navegador ---------- */
-const Store={col:null,modo:'navegador',mapa:{},
+/* ---------- armazenamento: servidor do Hibraw, conta (db) ou navegador ---------- */
+const SENHA_KEY='hibraw-senha';
+const lerSenha=()=>{try{return localStorage.getItem(SENHA_KEY)||''}catch(e){return ''}};
+const guardarSenha=s=>{try{s?localStorage.setItem(SENHA_KEY,s):localStorage.removeItem(SENHA_KEY)}catch(e){}};
+const idsDe=v=>new Set(Array.isArray(v)?v.map(x=>x&&x.id):[]);
+function pedirSenha(msg){
+  $('#nav').innerHTML='';
+  $('#main').innerHTML=`<section class="card" style="max-width:420px;margin:40px auto;width:100%"><h2>Entrar no Hibraw</h2>
+  <form id="login" class="fld" style="gap:12px"><label class="fld"><span>Senha</span><input id="login-senha" type="password" autocomplete="current-password" required></label>
+  <p class="err" role="alert">${esc(msg||'')}</p><div><button class="btn pri">Entrar</button></div></form></section>`;
+  const el=$('#status');el.className='status';el.textContent='Bloqueado';
+  $('#login-senha').focus();
+  return new Promise(ok=>$('#login').addEventListener('submit',e=>{e.preventDefault();ok($('#login-senha').value)},{once:true}));
+}
+function mesclar(id,local,serv,base){
+  // Junta o que outra fonte (WhatsApp, outro aparelho) gravou com o que foi alterado aqui.
+  if(!Array.isArray(local)||!Array.isArray(serv))return local;
+  const meus=idsDe(local),novos=serv.filter(x=>x&&!meus.has(x.id)&&!base.ids.has(x.id));
+  if(novos.length){if(id.startsWith('tx-'))S.tx.push(...novos);else if(Array.isArray(S[id]))S[id].push(...novos);precisaRender=true}
+  return local.concat(novos);
+}
+function aplicarFatia(id,v){
+  if(id.startsWith('tx-')){const mes=id.slice(3);S.tx=S.tx.filter(t=>!t.data.startsWith(mes)).concat(Array.isArray(v)?v:[])}
+  else if(id==='cfg')S.cfg=Object.assign(vazio().cfg,v);
+  else if(FATIAS.includes(id))S[id]=Array.isArray(v)?v:[];
+}
+let precisaRender=false;
+const Store={col:null,modo:'navegador',mapa:{},senha:'',base:{},
+  async servidor(){
+    let senha=lerSenha(),msg='';
+    for(;;){
+      let r;
+      if(senha){try{r=await fetch('/api/dados',{headers:{'x-hibraw-senha':senha},cache:'no-store'})}catch(e){return null}}
+      else{try{r=await fetch('/api/dados',{cache:'no-store'})}catch(e){return null}}
+      if(r.status===404)return null;
+      if(r.status===401){if(senha)msg='Senha incorreta.';guardarSenha('');senha=await pedirSenha(msg);continue}
+      if(r.status===503){$('#main').innerHTML='<section class="card"><h2>Falta configurar a senha</h2><p class="muted">Cadastre a variável HIBRAW_SENHA no Netlify e publique de novo.</p></section>';$('#status').textContent='Sem senha configurada';await new Promise(()=>{})}
+      if(!r.ok)throw new Error('servidor '+r.status);
+      const d=await r.json(),m={};
+      for(const [id,f] of Object.entries(d.fatias||{})){m[id]=f.v;this.base[id]={versao:f.versao,ids:idsDe(f.v)}}
+      this.senha=senha;guardarSenha(senha);this.modo='servidor';
+      return m;
+    }
+  },
+  async putServidor(id,v){
+    for(let i=0;i<4;i++){
+      const b=this.base[id]||{versao:0,ids:new Set()};
+      const r=await fetch('/api/fatias/'+encodeURIComponent(id),{method:'PUT',headers:{'content-type':'application/json','x-hibraw-senha':this.senha},body:JSON.stringify({v,versao:b.versao})});
+      if(r.ok){const d=await r.json();this.base[id]={versao:d.versao,ids:idsDe(v)};return}
+      if(r.status===409){const d=await r.json();v=mesclar(id,v,d.v,b);this.base[id]={versao:d.versao,ids:b.ids};continue}
+      throw new Error('http '+r.status);
+    }
+    throw new Error('conflito');
+  },
   async init(){
+    if(/^https?:$/.test(location.protocol)&&!(window.claude&&typeof window.claude.use==='function')){
+      const m=await this.servidor();if(m)return m;
+    }
     try{
       if(window.claude&&typeof window.claude.use==='function'){
         const [db,user]=await Promise.all([window.claude.use('db'),window.claude.use('user')]);
@@ -207,6 +262,7 @@ const Store={col:null,modo:'navegador',mapa:{},
   },
   async put(id,v){
     v=JSON.parse(JSON.stringify(v));
+    if(this.modo==='servidor')return this.putServidor(id,v);
     if(this.col)return this.col.doc(id).set({v});
     this.mapa[id]=v;localStorage.setItem('painel-pessoal-v1',JSON.stringify(this.mapa));
   }
@@ -223,12 +279,29 @@ async function gravar(){
   if(gravando)return;gravando=true;erroSalvar=false;
   while(sujos.size){const ids=[...sujos];sujos.clear();for(const id of ids){try{await Store.put(id,valorDe(id))}catch(e){erroSalvar=true}}}
   gravando=false;status();
+  if(precisaRender&&$('#modal').hidden){precisaRender=false;render()}
 }
+// Busca o que chegou por outro caminho (WhatsApp, outro aparelho) a cada 15 s e ao voltar para a aba.
+async function sincronizar(){
+  if(Store.modo!=='servidor'||sujos.size||gravando||document.hidden)return;
+  let d;try{const r=await fetch('/api/dados',{headers:{'x-hibraw-senha':Store.senha},cache:'no-store'});if(!r.ok)return;d=await r.json()}catch(e){return}
+  if(sujos.size||gravando)return;
+  let mudou=false;
+  for(const [id,f] of Object.entries(d.fatias||{})){
+    const b=Store.base[id];if(b&&b.versao===f.versao)continue;
+    aplicarFatia(id,f.v);Store.base[id]={versao:f.versao,ids:idsDe(f.v)};mudou=true;
+  }
+  if(!mudou)return;
+  const digitando=document.activeElement&&document.activeElement.id==='busca';
+  if($('#modal').hidden&&!digitando)render();else precisaRender=true;
+}
+setInterval(sincronizar,15000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)sincronizar()});
 function status(){
   const el=$('#status');el.className='status';
   if(erroSalvar){el.classList.add('err');el.textContent='Não foi possível salvar. Faça um backup em Ajustes.';return}
   if(sujos.size||gravando){el.classList.add('busy');el.textContent='Salvando…';return}
-  el.textContent=Store.modo==='conta'?'Salvo na sua conta':(Store.falhou?'Sem conexão com sua conta. Salvando só neste navegador':'Salvo neste navegador');
+  el.textContent=Store.modo==='servidor'?'Salvo no Hibraw':Store.modo==='conta'?'Salvo na sua conta':(Store.falhou?'Sem conexão com sua conta. Salvando só neste navegador':'Salvo neste navegador');
 }
 
 /* ---------- regras ---------- */
@@ -386,6 +459,7 @@ V.ajustes=()=>`<div class="head"><h1>Ajustes</h1></div>
     <div><button class="btn pri" data-a="salvarCfg">Salvar ajustes</button></div></section>
   <section class="card"><h2>Categorias</h2>${lista(S.cats.map(c=>`<li class="row"><div class="what"><b>${esc(c.nome)}</b><span>${c.tipo==='rec'?'Receita':'Despesa'}</span></div><div class="acts"><button class="btn sm ghost" data-a="editCat" data-id="${c.id}">Editar</button></div></li>`),'Nenhuma categoria.')}<div><button class="btn" data-a="novaCat">Nova categoria</button></div></section>
   <section class="card"><h2>Backup</h2><p class="muted">Guarde uma cópia dos seus dados ou traga uma cópia de volta.</p><div class="tools"><button class="btn" data-a="backup">Baixar backup</button><button class="btn" data-a="restaurar">Restaurar backup</button></div></section>
+  ${Store.modo==='servidor'?`<section class="card"><h2>WhatsApp e acesso</h2><p class="muted">Mande gastos, receitas, tarefas, compromissos e cartões pelo WhatsApp. Mande "ajuda" para ver exemplos. O que chegar por lá aparece aqui em até 15 segundos.</p><div><button class="btn" data-a="sair">Sair deste aparelho</button></div></section>`:''}
   <section class="card"><h2>Recomeçar</h2><p class="muted">Apaga lançamentos, contas, agenda, tarefas e pessoas. As categorias voltam ao padrão.</p><div><button class="btn danger" data-a="zerar" data-duplo="1">Apagar todos os dados</button></div></section></div>`;
 
 const ROTAS=[['inicio','Início'],['pagamentos','Pagamentos'],['transacoes','Transações'],['contas','Contas e cartões'],['agenda','Agenda'],['tarefas','Tarefas'],['pessoas','Pessoas'],['relatorios','Relatórios'],['ajustes','Ajustes']];
@@ -526,6 +600,7 @@ const A={
   tarVer(el){U.tarVer=el.dataset.v;render()},
   importar:()=>$('#arq-extrato').click(),restaurar:()=>$('#arq-backup').click(),
   excluirForm(){if(F&&F.excluir){F.excluir();fechar();render()}},
+  sair(){guardarSenha('');location.reload()},
   zerar(){const antes=mesesTx();S=vazio();tudoSalvo=true;salvar(...FATIAS,...antes);render()},
   salvarCfg(){S.cfg.nome=$('#cfg-nome').value.trim()||'Meu painel';S.cfg.antec=Math.min(30,Math.max(0,parseInt($('#cfg-antec').value)||0));salvar('cfg');render()},
   async backup(){
@@ -548,7 +623,7 @@ window.addEventListener('hashchange',()=>{render();window.scrollTo(0,0)});
 (async()=>{
   const m=await Store.init(),chaves=Object.keys(m);
   if(chaves.length){const s=vazio();for(const k of FATIAS)if(m[k]!==undefined)s[k]=m[k];s.cfg=Object.assign(vazio().cfg,s.cfg);s.tx=chaves.filter(k=>k.startsWith('tx-')).flatMap(k=>Array.isArray(m[k])?m[k]:[]);S=s;tudoSalvo=true}
-  else S=exemplos();
+  else S=Store.modo==='servidor'?vazio():exemplos();
   gerarRecorrencias();status();render();
 })();
 </script>

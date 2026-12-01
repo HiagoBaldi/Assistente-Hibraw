@@ -1,0 +1,20 @@
+[build]
+  publish = "public"
+  command = "echo Hibraw: sem etapa de build"
+
+# O site não usa framework: só a pasta public e as funções.
+[dev]
+  framework = "#static"
+  publish = "public"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+# Cabeçalhos de segurança da página
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
