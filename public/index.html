@@ -35,7 +35,17 @@ p{margin:0}
 button,input,select,textarea{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .top{background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
-.top-in{padding:10px 20px;display:flex;flex-direction:column;gap:10px}
+.top-in{padding:8px 20px;display:flex;flex-direction:column;gap:10px}
+.conta-box{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;padding:5px 6px 5px 12px;background:var(--bg)}
+.icone{width:34px;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;cursor:pointer;padding:0;flex:none}
+.icone:hover{border-color:var(--accent)}
+.icone svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.usuario{display:flex;align-items:center;gap:8px;padding-left:10px;border-left:1px solid var(--line)}
+.usuario[hidden]{display:none}
+.avatar{width:30px;height:30px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-weight:700;font-size:13px;flex:none}
+.u-txt{display:flex;flex-direction:column;line-height:1.2}
+.u-txt b{font-size:13px;font-weight:600}
+.u-txt small{font-size:11.5px;color:var(--muted)}
 .brand-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:10px;font:700 21px/1 var(--f-display);letter-spacing:.08em;text-transform:uppercase}
 .brand svg{width:38px;height:38px;flex:none}
@@ -44,7 +54,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .status::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--pos)}
 .status.busy::before{background:var(--warn)} .status.err::before{background:var(--neg)} .status.err{color:var(--neg)}
 .shell{display:grid;grid-template-columns:220px minmax(0,1fr);align-items:start}
-nav{display:flex;flex-direction:column;gap:2px;padding:18px 12px;position:sticky;top:59px;min-height:calc(100vh - 59px);background:var(--surface);border-right:1px solid var(--line)}
+nav{display:flex;flex-direction:column;gap:2px;padding:18px 12px;position:sticky;top:63px;min-height:calc(100vh - 63px);background:var(--surface);border-right:1px solid var(--line)}
 nav a{padding:9px 12px;color:var(--muted);text-decoration:none;font-weight:500;white-space:nowrap;border-radius:8px;border-left:3px solid transparent}
 nav a:hover{color:var(--ink);background:var(--soft)}
 nav a[aria-current="page"]{color:var(--accent);background:var(--soft);border-left-color:var(--accent)}
@@ -56,6 +66,9 @@ main{max-width:1120px;width:100%;padding:22px 24px 60px;display:flex;flex-direct
   nav a:hover{background:transparent}
   nav a[aria-current="page"]{background:transparent;border-bottom-color:var(--accent)}
   main{padding:22px 16px 60px}
+  .top-in{padding:8px 12px}
+  .u-txt{display:none}
+  .conta-box{gap:8px;padding-left:10px}
 }
 .head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px;display:flex;flex-direction:column;gap:14px;min-width:0}
@@ -134,7 +147,11 @@ textarea{min-height:140px;font:12px ui-monospace,Consolas,monospace}
 </head>
 <body>
 <header class="top"><div class="top-in">
-  <div class="brand-row"><div class="brand"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="logo-g" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#9eeaf2"/><stop offset="1" stop-color="#3f6ff0"/></linearGradient></defs><g fill="none" stroke="url(#logo-g)" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"><path d="M50 5 L89 27.5 L89 72.5 L50 95 L11 72.5 L11 27.5 Z"/><path d="M24 20 L76 20"/><path d="M14 31 L50 54 L86 31"/><path d="M50 54 L50 92"/></g></svg><span id="marca">Hibraw</span></div><span class="sp"></span><span class="status" id="status">Carregando</span></div>
+  <div class="brand-row"><div class="brand"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="logo-g" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#9eeaf2"/><stop offset="1" stop-color="#3f6ff0"/></linearGradient></defs><g fill="none" stroke="url(#logo-g)" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"><path d="M50 5 L89 27.5 L89 72.5 L50 95 L11 72.5 L11 27.5 Z"/><path d="M24 20 L76 20"/><path d="M14 31 L50 54 L86 31"/><path d="M50 54 L50 92"/></g></svg><span id="marca">Hibraw</span></div><span class="sp"></span>
+    <div class="conta-box"><span class="status" id="status">Carregando</span>
+      <button type="button" class="icone" id="tema" data-a="tema" aria-label="Mudar para o tema escuro" title="Mudar tema"></button>
+      <div class="usuario" id="usuario" hidden><span class="avatar" aria-hidden="true">H</span><span class="u-txt"><b>Conectado</b><small>Acesso por senha</small></span><button type="button" class="btn sm" data-a="sair">Sair</button></div>
+    </div></div>
 </div></header>
 <div class="shell"><nav id="nav" aria-label="Seções"></nav>
 <main id="main"><p class="load">Carregando seus dados…</p></main></div>
@@ -161,6 +178,21 @@ const fmtDia=s=>dt(s).toLocaleDateString('pt-BR',{day:'2-digit',month:'short'}).
 const fmtMes=m=>dt(m+'-01').toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
 const mesMais=(m,n)=>addMeses(m+'-01',n).slice(0,7);
 const nomeDe=(l,id)=>(l.find(x=>x.id===id)||{}).nome||'';
+
+/* ---------- tema claro / escuro ---------- */
+const TEMA_KEY='hibraw-tema';
+const ICONE_LUA='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+const ICONE_SOL='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const temaAtual=()=>document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
+function aplicarTema(t){
+  if(t)document.documentElement.dataset.theme=t;
+  const b=$('#tema'),escuro=temaAtual()==='dark';
+  b.innerHTML=escuro?ICONE_SOL:ICONE_LUA;
+  b.setAttribute('aria-label',escuro?'Mudar para o tema claro':'Mudar para o tema escuro');
+  b.title=escuro?'Tema claro':'Tema escuro';
+}
+try{aplicarTema(localStorage.getItem(TEMA_KEY)||'')}catch(e){aplicarTema('')}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>aplicarTema(''));
 
 /* ---------- estado ---------- */
 const FATIAS=['cfg','contas','cats','rec','eventos','tarefas','pessoas'];
@@ -298,6 +330,7 @@ async function sincronizar(){
 setInterval(sincronizar,15000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sincronizar()});
 function status(){
+  $('#usuario').hidden=Store.modo!=='servidor';
   const el=$('#status');el.className='status';
   if(erroSalvar){el.classList.add('err');el.textContent='Não foi possível salvar. Faça um backup em Ajustes.';return}
   if(sujos.size||gravando){el.classList.add('busy');el.textContent='Salvando…';return}
@@ -601,6 +634,7 @@ const A={
   importar:()=>$('#arq-extrato').click(),restaurar:()=>$('#arq-backup').click(),
   excluirForm(){if(F&&F.excluir){F.excluir();fechar();render()}},
   sair(){guardarSenha('');location.reload()},
+  tema(){const novo=temaAtual()==='dark'?'light':'dark';aplicarTema(novo);try{localStorage.setItem(TEMA_KEY,novo)}catch(e){}},
   zerar(){const antes=mesesTx();S=vazio();tudoSalvo=true;salvar(...FATIAS,...antes);render()},
   salvarCfg(){S.cfg.nome=$('#cfg-nome').value.trim()||'Meu painel';S.cfg.antec=Math.min(30,Math.max(0,parseInt($('#cfg-antec').value)||0));salvar('cfg');render()},
   async backup(){
