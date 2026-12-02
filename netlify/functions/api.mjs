@@ -1,24 +1,38 @@
-// API do painel: lê e grava as fatias de dados. Toda chamada exige a senha do Hibraw.
-//   GET /api/dados               -> { fatias: { id: { v, versao } } }
-//   PUT /api/fatias/:id          corpo { v, versao }  -> { versao } ou 409 { v, versao } se alguém gravou antes
-import { db, idValido, lerTudo, senhaConfere } from "../lib/dados.mjs";
+// API do painel.
+//   POST /api/login   corpo { senha }  -> { token, papel }   (401 senha errada, 429 bloqueado por excesso de erros)
+//   POST /api/sair    encerra a sessão do token enviado
+//   GET  /api/dados   -> { fatias: { id: { v, versao } }, papel }
+//   PUT  /api/fatias/:id  corpo { v, versao } -> { versao } ou 409 { v, versao } se alguém gravou antes
+// Tudo, menos o login, exige "Authorization: Bearer <token>". Sessão de leitura não pode gravar (403).
+import { bloqueado, criarSessao, db, encerrarSessao, idValido, lerTudo, papelDaSenha, papelDaSessao, registrarFalha } from "../lib/dados.mjs";
 
 const json = (dados, status = 200) =>
   new Response(JSON.stringify(dados), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
-export default async (req) => {
+export default async (req, context) => {
   if (!process.env.HIBRAW_SENHA) return json({ erro: "HIBRAW_SENHA não configurada no Netlify" }, 503);
-  if (!senhaConfere(req)) {
-    await new Promise((r) => setTimeout(r, 700)); // atrasa tentativas de adivinhar a senha
-    return json({ erro: "senha" }, 401);
-  }
   const url = new URL(req.url);
   const partes = url.pathname.replace(/^\/api\/?/, "").split("/").filter(Boolean);
 
   try {
-    if (req.method === "GET" && partes[0] === "dados") return json({ fatias: await lerTudo() });
+    if (req.method === "POST" && partes[0] === "login") {
+      const ip = context?.ip || req.headers.get("x-nf-client-connection-ip") || "desconhecido";
+      // Bloqueado responde na hora, sem gastar tempo de função.
+      if (await bloqueado(ip)) return json({ erro: "bloqueado", minutos: 15 }, 429);
+      const corpo = await req.json().catch(() => null);
+      const papel = papelDaSenha(typeof corpo?.senha === "string" ? corpo.senha.slice(0, 200) : "");
+      if (!papel) { await registrarFalha(ip); return json({ erro: "senha" }, 401); }
+      return json({ token: await criarSessao(papel), papel });
+    }
+    if (req.method === "POST" && partes[0] === "sair") { await encerrarSessao(req); return json({ ok: true }); }
+
+    const papel = await papelDaSessao(req);
+    if (!papel) return json({ erro: "sessao" }, 401);
+
+    if (req.method === "GET" && partes[0] === "dados") return json({ fatias: await lerTudo(), papel });
 
     if (req.method === "PUT" && partes[0] === "fatias" && partes[1]) {
+      if (papel !== "total") return json({ erro: "somente leitura" }, 403);
       const id = decodeURIComponent(partes[1]);
       if (!idValido(id)) return json({ erro: "fatia inválida" }, 400);
       const corpo = await req.json().catch(() => null);
@@ -57,4 +71,4 @@ export default async (req) => {
   }
 };
 
-export const config = { path: ["/api/dados", "/api/fatias/*"] };
+export const config = { path: ["/api/login", "/api/sair", "/api/dados", "/api/fatias/*"] };

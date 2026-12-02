@@ -127,7 +127,8 @@ const AJUDA = `Oi! Eu registro tudo no Hibraw para você. Exemplos:
 • tarefa: mandar documentos ao contador até sexta, urgente
 • reunião com João amanhã às 15h
 • novo cartão Nubank, vence dia 5
-• quanto gastei este mês?`;
+• quanto gastei este mês?
+Atalhos: "resumo" mostra o mês na hora, "ajuda" mostra esta lista.`;
 
 function resumoDoMes(tx, mes) {
   const l = tx.filter((t) => t.data.startsWith(mes));
@@ -137,11 +138,71 @@ function resumoDoMes(tx, mes) {
   return { l, rec, pago, aPagar, aReceber };
 }
 
+/* ---------- atalhos: respostas prontas, sem chamar a IA (economiza créditos) ---------- */
+// A pessoa edita a lista na página "Atalhos" (fica em cfg.atalhos). Sem lista salva, vale esta.
+export const ATALHOS_PADRAO = [
+  { palavras: "ajuda, help, oi, ola, menu, inicio, comandos, ?", resposta: "ajuda" },
+  { palavras: "resumo, saldo, extrato, resumo do mes", resposta: "resumo" },
+];
+const limpar = (s) => norm(s).replace(/[!.,;:]+/g, " ").replace(/\s+/g, " ").trim();
+export function acharAtalho(texto, lista) {
+  const t = limpar(texto);
+  if (!t) return null;
+  for (const a of Array.isArray(lista) ? lista : ATALHOS_PADRAO) {
+    const palavras = String(a.palavras || "").split(",").map((p) => p.trim() === "?" ? "?" : limpar(p)).filter(Boolean);
+    if (palavras.includes(t === "?" ? "?" : t)) return a;
+  }
+  return null;
+}
+
+// Repete como a página: semanal no mesmo dia da semana, mensal no mesmo dia do mês.
+const eventoNoDia = (e, d) =>
+  e.data === d || (!!e.freq && e.data < d && (!e.ate || e.ate >= d) &&
+    (e.freq === "semanal" ? dt(e.data).getDay() === dt(d).getDay() : dt(e.data).getDate() === dt(d).getDate()));
+
+async function responderAtalho(a, hoje) {
+  const fatias = async (ids) => {
+    const o = {};
+    for (const l of await db().sql`SELECT id, v FROM fatias WHERE id = ANY(${ids})`) o[l.id] = l.v;
+    return o;
+  };
+  switch (a.resposta) {
+    case "ajuda": return AJUDA;
+    case "texto": return String(a.texto || "").trim() || AJUDA;
+    case "tarefas": {
+      const { tarefas = [] } = await fatias(["tarefas"]);
+      const l = tarefas.filter((t) => !t.feito).sort((x, y) => (x.prazo || "9").localeCompare(y.prazo || "9"));
+      if (!l.length) return "📝 Nenhuma tarefa pendente.";
+      return `📝 Tarefas pendentes (${l.length}):\n` + l.slice(0, 15).map((t) =>
+        `• ${t.titulo}${t.prazo ? ` · ${t.prazo < hoje ? "atrasada " : ""}${fmtDia(t.prazo)}` : ""}${t.prio && t.prio !== "Normal" ? ` · ${t.prio}` : ""}`).join("\n") +
+        (l.length > 15 ? `\n… e mais ${l.length - 15}` : "");
+    }
+    case "agenda": {
+      const { eventos = [] } = await fatias(["eventos"]);
+      const l = eventos.filter((e) => eventoNoDia(e, hoje)).sort((x, y) => (x.ini || "").localeCompare(y.ini || ""));
+      if (!l.length) return "📅 Nenhum compromisso hoje.";
+      return `📅 Hoje, ${fmtDia(hoje)}:\n` + l.map((e) => `• ${e.ini ? e.ini + " " : ""}${e.titulo}${e.local ? ` · ${e.local}` : ""}`).join("\n");
+    }
+    case "pagar": {
+      const mes = hoje.slice(0, 7), meses = [addMeses(hoje, -1, 1).slice(0, 7), mes, addMeses(hoje, 1, 1).slice(0, 7)];
+      const o = await fatias(meses.map((m) => "tx-" + m));
+      const l = meses.flatMap((m) => o["tx-" + m] || [])
+        .filter((t) => t.tipo === "desp" && !t.pago && difDias(t.data, hoje) <= 7).sort((x, y) => x.data.localeCompare(y.data));
+      if (!l.length) return "💸 Nada a pagar nos próximos 7 dias.";
+      return `💸 A pagar (até 7 dias): ${brl(l.reduce((s, t) => s + t.valor, 0))}\n` +
+        l.map((t) => `• ${t.data < hoje ? "⚠️ " : ""}${fmtDia(t.data)} ${t.desc} · ${brl(t.valor)}`).join("\n");
+    }
+    default: return aplicarAcoes([{ tipo: "resumo" }], hoje);
+  }
+}
+
 export async function processarMensagem(texto) {
   const hoje = hojeBR();
-  // Contexto para o modelo (sem travar nada enquanto ele pensa).
   const ctx = {};
-  for (const l of await db().sql`SELECT id, v FROM fatias WHERE id IN ('cats', 'contas')`) ctx[l.id] = l.v;
+  for (const l of await db().sql`SELECT id, v FROM fatias WHERE id IN ('cats', 'contas', 'cfg')`) ctx[l.id] = l.v;
+  const rapido = acharAtalho(texto, ctx.cfg?.atalhos);
+  if (rapido) return responderAtalho(rapido, hoje);
+  // Contexto para o modelo (sem travar nada enquanto ele pensa).
   const acoes = await interpretar(texto, hoje, ctx.cats || [], ctx.contas || []);
   if (!acoes.length) return "Não entendi. Mande \"ajuda\" para ver exemplos.";
   return aplicarAcoes(acoes, hoje);

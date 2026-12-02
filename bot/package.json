@@ -1,0 +1,15 @@
+{
+  "name": "hibraw-bot",
+  "private": true,
+  "type": "module",
+  "description": "Bot do Hibraw no WhatsApp (Baileys). Roda num servidor sempre ligado, fora do Netlify.",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node index.mjs",
+    "test": "node --test teste.mjs"
+  },
+  "dependencies": {
+    "baileys": "6.7.24",
+    "pino": "9.14.0"
+  }
+}

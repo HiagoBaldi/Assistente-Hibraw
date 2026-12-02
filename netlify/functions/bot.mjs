@@ -1,0 +1,38 @@
+// Ponte para o bot do WhatsApp (Baileys), que roda num servidor à parte.
+//   POST /api/bot   Authorization: Bearer <HIBRAW_BOT_TOKEN>
+//   corpo { id, de, texto }  ->  { resposta }  (ou { repetida: true } se a mesma mensagem chegar de novo)
+// O bot só repassa o texto; quem entende, grava e monta a resposta é o Hibraw (mesma lógica do webhook da Meta).
+import { createHash, timingSafeEqual } from "node:crypto";
+import { db } from "../lib/dados.mjs";
+import { processarMensagem } from "../lib/assistente.mjs";
+import { numeroPermitido } from "../lib/numeros.mjs";
+
+const json = (d, status = 200) => new Response(JSON.stringify(d), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+const sha = (s) => createHash("sha256").update(String(s)).digest();
+
+export default async (req) => {
+  if (req.method !== "POST") return json({ erro: "método não permitido" }, 405);
+  const certo = process.env.HIBRAW_BOT_TOKEN;
+  if (!certo) return json({ erro: "HIBRAW_BOT_TOKEN não configurado" }, 503);
+  const enviado = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!timingSafeEqual(sha(enviado), sha(certo))) return json({ erro: "token" }, 401);
+
+  const corpo = await req.json().catch(() => null);
+  const id = typeof corpo?.id === "string" ? corpo.id.slice(0, 120) : "";
+  const texto = typeof corpo?.texto === "string" ? corpo.texto.slice(0, 2000) : "";
+  if (!id || !texto.trim()) return json({ erro: "corpo inválido" }, 400);
+  if (!numeroPermitido(corpo.de)) return json({ erro: "número não autorizado" }, 403);
+
+  // Ignora a mesma mensagem repetida (o bot pode reenviar se a conexão cair).
+  const nova = await db().sql`INSERT INTO mensagens_whatsapp (id) VALUES (${"bl:" + id}) ON CONFLICT (id) DO NOTHING RETURNING id`;
+  if (!nova.length) return json({ repetida: true });
+
+  try {
+    return json({ resposta: await processarMensagem(texto) });
+  } catch (e) {
+    console.error("bot: erro ao processar", e);
+    return json({ resposta: "⚠️ Não consegui registrar agora. Tente de novo em instantes." });
+  }
+};
+
+export const config = { path: "/api/bot" };

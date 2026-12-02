@@ -31,7 +31,10 @@ No Netlify: **Project configuration → Environment variables → Add a variable
 
 | Variável | Valor |
 |---|---|
-| `HIBRAW_SENHA` | Uma senha forte só sua (marque como *secret*) |
+| `HIBRAW_SENHA` | Uma senha forte só sua, de preferência com 12 caracteres ou mais (marque como *secret*). Dá acesso total |
+| `HIBRAW_SENHA_LEITURA` | Opcional. Outra senha, para quem só vai olhar (ex.: seu chefe). Com ela não dá para lançar, editar nem apagar |
+
+O navegador nunca guarda a senha: ao entrar, recebe um acesso que vale 30 dias (ou até clicar em **Sair**). Depois de 10 senhas erradas em 15 minutos, novas tentativas daquele endereço ficam bloqueadas por 15 minutos; quem já estava conectado continua usando normalmente.
 
 ### 2. App do WhatsApp na Meta
 
@@ -74,6 +77,45 @@ Clique em **Verify and save**. Depois, em **Webhook fields**, assine o campo **m
 ### 6. Testar
 
 Mande `ajuda` para o número de teste da Meta. Se não vier resposta, veja os logs em **Netlify → Logs → Functions → whatsapp**.
+
+## WhatsApp sem a Meta (bot com Baileys)
+
+Alternativa à API oficial: um bot conectado ao **seu próprio WhatsApp**, como o WhatsApp Web. Você manda as mensagens na conversa **"Você"** (mensagens para você mesmo) e o bot responde ali mesmo, com as respostas começando por 🤖. Ele **ignora todas as outras conversas**: nada delas sai do servidor.
+
+> ⚠️ Conexão não oficial. O WhatsApp pode banir o número. Use por sua conta e risco.
+
+- Código do bot: pasta `bot/` (roda num servidor sempre ligado, fora do Netlify).
+- Ponte no Hibraw: `netlify/functions/bot.mjs` (`POST /api/bot`), protegida por `HIBRAW_BOT_TOKEN` e aceitando só os números de `WHATSAPP_NUMEROS`.
+
+### 1. Chave do bot no Netlify
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\configurar.ps1 -Bot
+```
+
+Cria `HIBRAW_BOT_TOKEN` no Netlify e salva o mesmo valor em `bot-token.txt` (fora do GitHub). Publique o site depois, para a ponte passar a valer.
+
+### 2. Servidor (Railway)
+
+1. Crie uma conta em https://railway.com e um projeto **Deploy from GitHub repo**, escolhendo `HiagoBaldi/Assistente-Hibraw`.
+2. No serviço: **Settings → Root Directory** = `bot`. Start command: `npm start`.
+3. **Volumes → Add volume**, montado em `/data` (guarda a sessão do WhatsApp; sem ele, precisa parear de novo a cada reinício).
+4. **Variables**:
+
+| Variável | Valor |
+|---|---|
+| `HIBRAW_URL` | `https://hibraw.netlify.app` |
+| `HIBRAW_BOT_TOKEN` | o conteúdo de `bot-token.txt` |
+| `BOT_NUMERO` | seu celular com país e DDD, só números (ex.: `5511999998888`) |
+| `AUTH_DIR` | `/data/auth` |
+
+### 3. Conectar o WhatsApp
+
+1. Abra **Deployments → View logs**. Vai aparecer `CÓDIGO DE PAREAMENTO: XXXX-XXXX`.
+2. No celular: **WhatsApp → Dispositivos conectados → Conectar dispositivo → Conectar com número de telefone**, e digite o código.
+3. O log mostra `Conectado ao WhatsApp`. Mande `ajuda` na conversa "Você".
+
+Para desconectar o bot: **Dispositivos conectados** no celular → toque no aparelho do bot → **Desconectar**.
 
 ## Desenvolvimento local
 

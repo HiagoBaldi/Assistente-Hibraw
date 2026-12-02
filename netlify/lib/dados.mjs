@@ -1,6 +1,6 @@
 // Acesso ao banco do Hibraw, compartilhado pela API do painel e pela função do WhatsApp.
 import { getDatabase } from "@netlify/database";
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 let _db = null;
 export const db = () => (_db ??= getDatabase());
@@ -21,14 +21,54 @@ export const valorPadrao = (id) => {
   return [];
 };
 
-// Compara a senha enviada com HIBRAW_SENHA sem vazar tempo de comparação.
-export function senhaConfere(req) {
-  const certa = process.env.HIBRAW_SENHA;
-  const enviada = req.headers.get("x-hibraw-senha") || "";
-  if (!certa) return false;
-  const a = createHash("sha256").update(enviada).digest();
-  const b = createHash("sha256").update(certa).digest();
-  return timingSafeEqual(a, b);
+/* ---------- login ---------- */
+const sha = (s) => createHash("sha256").update(String(s)).digest();
+// Compara sem vazar tempo de comparação.
+const iguais = (a, b) => timingSafeEqual(sha(a), sha(b));
+
+// HIBRAW_SENHA dá acesso total; HIBRAW_SENHA_LEITURA (opcional) só deixa olhar.
+export function papelDaSenha(senha) {
+  const total = process.env.HIBRAW_SENHA, leitura = process.env.HIBRAW_SENHA_LEITURA;
+  const ehTotal = !!total && iguais(senha || "", total);
+  const ehLeitura = !!leitura && iguais(senha || "", leitura);
+  return ehTotal ? "total" : ehLeitura ? "leitura" : null;
+}
+
+const DIAS_SESSAO = 30;
+export async function criarSessao(papel) {
+  const token = randomBytes(32).toString("base64url");
+  const hash = sha(token).toString("hex");
+  await db().sql`INSERT INTO sessoes (hash, papel, expira) VALUES (${hash}, ${papel}, NOW() + ${DIAS_SESSAO + " days"}::interval)`;
+  // Limpeza ocasional de sessões vencidas.
+  if (Math.random() < 0.05) await db().sql`DELETE FROM sessoes WHERE expira < NOW()`;
+  return token;
+}
+const tokenDe = (req) => (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
+// Devolve 'total', 'leitura' ou null.
+export async function papelDaSessao(req) {
+  const token = tokenDe(req);
+  if (!token || token.length > 200) return null;
+  const hash = sha(token).toString("hex");
+  const r = await db().sql`SELECT papel FROM sessoes WHERE hash = ${hash} AND expira > NOW()`;
+  return r.length ? r[0].papel : null;
+}
+export async function encerrarSessao(req) {
+  const token = tokenDe(req);
+  if (token && token.length <= 200) await db().sql`DELETE FROM sessoes WHERE hash = ${sha(token).toString("hex")}`;
+}
+
+// Bloqueio de tentativas: 10 erros por IP em 15 min, ou 100 no total (contra robôs com muitos IPs).
+const JANELA = "15 minutes", MAX_IP = 10, MAX_TOTAL = 100;
+export async function bloqueado(ip) {
+  const r = await db().sql`SELECT
+      COUNT(*) FILTER (WHERE ip = ${ip}) AS do_ip,
+      COUNT(*) AS total
+    FROM login_falhas WHERE momento > NOW() - ${JANELA}::interval`;
+  return Number(r[0].do_ip) >= MAX_IP || Number(r[0].total) >= MAX_TOTAL;
+}
+export async function registrarFalha(ip) {
+  await db().sql`INSERT INTO login_falhas (ip) VALUES (${ip})`;
+  if (Math.random() < 0.05) await db().sql`DELETE FROM login_falhas WHERE momento < NOW() - INTERVAL '1 day'`;
 }
 
 export async function lerTudo() {

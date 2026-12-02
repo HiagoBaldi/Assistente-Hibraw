@@ -2,3 +2,7 @@ node_modules/
 .netlify/
 .env
 .claude/
+verify-token.txt
+bot-token.txt
+bot/node_modules/
+bot/auth/
