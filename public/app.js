@@ -1490,6 +1490,7 @@ function marca(nome){
   else{el.textContent=n;el.removeAttribute('aria-label')}
 }
 function render(){
+  if(document.body.classList.contains('sem-sessao'))return; // na tela de entrada nada desenha o painel por cima
   const r=rota();marca(S.cfg.nome||'Meu painel');aplicarPaleta(S.cfg.paleta||'profissional');
   const fechado=document.querySelector('.shell').classList.contains('nav-fechada');
   $('#nav').innerHTML=`<button type="button" class="nav-seta" data-a="menu" aria-expanded="${!fechado}" aria-label="${fechado?'Mostrar o menu':'Esconder o menu'}" title="${fechado?'Mostrar o menu':'Esconder o menu'}"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`+
