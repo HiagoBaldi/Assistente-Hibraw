@@ -64,7 +64,7 @@ body.leitura #cfg-nome,body.leitura #cfg-antec{pointer-events:none;opacity:.6}
 .dash{display:grid;gap:18px;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
 .dash>*{grid-column:span 1;min-width:0}
 .dash>div{display:flex;flex-direction:column} .dash>div>.card{flex:1}
-.d-saldo,.d-contas,.d-maiores,.d-resumo,.d-metas{grid-column:span 2}
+.d-saldo,.d-contas,.d-maiores,.d-resumo,.d-metas,.d-patrimonio{grid-column:span 2}
 .metas-mini{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
 .metas-mini .card.meta{box-shadow:none;border:1px solid var(--line)}
 .meta .head{align-items:center;gap:12px}
@@ -79,7 +79,7 @@ body.leitura #cfg-nome,body.leitura #cfg-antec{pointer-events:none;opacity:.6}
   .d-saldo{grid-column:span 8} .d-contas{grid-column:span 4}
   .d-pizza,.d-es,.d-maiores{grid-column:span 4}
   .d-pag{grid-column:span 5} .d-hoje{grid-column:span 4} .d-resumo{grid-column:span 3}
-  .d-radar{grid-column:span 6} .d-metas{grid-column:span 12}
+  .d-radar{grid-column:span 6} .d-metas,.d-patrimonio{grid-column:span 12}
   .d-contas .mini-contas{grid-template-columns:minmax(0,1fr)}
   .d-resumo .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
   .d-maiores .bar{grid-template-columns:minmax(80px,120px) 1fr auto}
@@ -303,6 +303,18 @@ ul.rows{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 .tab-fat tr:last-child td{border-bottom:0}
 .tab-fat .num{text-align:right;white-space:nowrap}
 .tab-fat td.neg{color:var(--neg);font-weight:600}
+.tab-fat tr.paga td{color:var(--muted)}
+/* Patrimônio: financiamentos, consórcios, previdência e investimentos */
+.inv-abas{display:flex;flex-wrap:wrap;margin:0 0 16px}
+.inv-kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px 16px;margin:8px 0}
+.inv-kv>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.inv-kv span{font-size:12px;color:var(--muted)}
+.inv-kv b{font-size:15px;overflow-wrap:anywhere}
+.calc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.aviso-regra{font-size:12px;color:var(--muted);margin:6px 0 0}
+.inv-ligados{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:13px}
+.inv-ligados a{color:var(--accent)}
+.inv-anexos a{overflow-wrap:anywhere}
 .tab-cat{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
 .tab-cat .cat-ico{width:26px;height:26px}
 @media (max-width:760px){.fat-topo{grid-template-columns:1fr}}
@@ -419,6 +431,7 @@ input[type=text],input[type=search],input[type=date],input[type=time],input[type
 .sheet{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px;width:100%;max-width:480px;display:flex;flex-direction:column;gap:12px}
 .fld{display:flex;flex-direction:column;gap:4px}
 .fld span{font-size:13px;color:var(--muted)}
+.fld small{color:var(--muted);font-size:12px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .sheet-foot{display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap}
 .err{color:var(--neg);font-size:13.5px;min-height:1em}
@@ -442,6 +455,9 @@ textarea{min-height:140px;font:12px ui-monospace,Consolas,monospace}
 <div id="dica" role="tooltip" hidden></div>
 <input type="file" id="arq-extrato" accept=".ofx,.csv,.txt" hidden>
 <input type="file" id="arq-backup" accept=".json" hidden>
+<input type="file" id="arq-inv" accept=".csv,.txt" hidden>
+<script src="calc.js"></script>
+<script src="investimentos.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
