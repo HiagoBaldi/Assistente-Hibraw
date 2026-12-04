@@ -477,6 +477,14 @@ document.addEventListener('mousemove',e=>{
   d.textContent=el.dataset.dica;d.hidden=false;
   const w=d.offsetWidth,h=d.offsetHeight;d.style.left=Math.min(innerWidth-w-8,e.clientX+14)+'px';d.style.top=Math.max(8,e.clientY-h-12)+'px';
 });
+// mesma dica pelo teclado (Tab) ou toque: aparece acima do elemento focado
+document.addEventListener('focusin',e=>{
+  const el=e.target.closest&&e.target.closest('[data-dica][tabindex]'),d=$('#dica');if(!d||!el)return;
+  d.textContent=el.dataset.dica;d.hidden=false;
+  const r=el.getBoundingClientRect(),w=d.offsetWidth,h=d.offsetHeight;
+  d.style.left=Math.max(8,Math.min(innerWidth-w-8,r.left+r.width/2-w/2))+'px';d.style.top=Math.max(8,r.top-h-8)+'px';
+});
+document.addEventListener('focusout',e=>{if(e.target.closest&&e.target.closest('[data-dica][tabindex]')){const d=$('#dica');if(d)d.hidden=true}});
 
 // Resumo de cada conta e cartão cadastrado, logo abaixo do saldo do mês.
 function resumoContas(){
@@ -1058,7 +1066,9 @@ function resumoInv(){
   const ativos=[['Contas',Math.max(0,p.contas),'--pa1'],['Metas',p.metas,'--pa2'],['Investimentos',p.investimentos,'--pa3'],['Previdência privada',p.previdencia,'--pa4'],['Consórcio pago antes da contemplação',p.consorcios,'--pa5']].filter(x=>x[1]>0);
   const dividas=[['Financiamentos',p.financiamentos,'--neg'],['Consórcios contemplados',p.consorciosDevidos,'--neg'],['Cartões de crédito',p.cartao,'--neg'],['Contas no negativo',Math.max(0,-p.contas),'--neg']].filter(x=>x[1]>0);
   const tem=ativos.reduce((a,x)=>a+x[1],0),devo=dividas.reduce((a,x)=>a+x[1],0),esc_=Math.max(tem,devo,1);
-  const trilho=(l,tot,cls)=>`<div class="pat-trilho ${cls}"><div style="width:${(tot/esc_*100).toFixed(2)}%">${l.map(x=>`<i style="flex:${x[1]} 0 0;--cor:var(${x[2]})" title="${esc(x[0])}: ${brl(x[1])}"></i>`).join('')}</div></div>`;
+  // Cada pedaço da barra mostra o que é ao passar o cursor, ao focar com Tab ou ao tocar.
+  const trilho=(l,tot,cls)=>`<div class="pat-trilho ${cls}"><div style="width:${(tot/esc_*100).toFixed(2)}%">${l.map(x=>{const d=`${x[0]}: ${cls==='deve'?'− ':''}${brl(x[1])} (${Math.round(x[1]/tot*100)}% do que você ${cls==='deve'?'deve':'tem'})`;
+    return `<i style="flex:${x[1]} 0 0;--cor:var(${x[2]})" tabindex="0" role="img" aria-label="${esc(d)}" data-dica="${esc(d)}"></i>`}).join('')}</div></div>`;
   const frase=!tem&&!devo?'Cadastre o que você tem e o que deve para ver seu balanço.':!devo?`Você tem <b class="tem">${brlCurto(tem)}</b> e nenhuma dívida registrada.`:!tem?`Você deve <b class="deve">${brlCurto(devo)}</b>.`:`Você tem <b class="tem">${brlCurto(tem)}</b> e deve <b class="deve">${brlCurto(devo)}</b>.`;
   const porTipo=Object.entries(p.porTipo).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]),tot=porTipo.reduce((a,x)=>a+x[1],0);
   const comRes=l.filter(x=>['inv','prev'].includes(HI.grupo(x.tipo))&&x.status!=='cancelado');
