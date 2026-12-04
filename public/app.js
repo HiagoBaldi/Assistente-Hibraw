@@ -124,7 +124,11 @@ function erroApi(r,padrao){
   return padrao||('Não deu certo (erro '+r.status+'). Tente de novo.');
 }
 const DICA_SENHA='Pelo menos 10 caracteres. Uma frase com palavras é fácil de lembrar e difícil de adivinhar.';
-const campoAuth=(id,rotulo,tipo,auto,extra='')=>`<label class="fld"><span>${rotulo}</span><input id="${id}" name="${id}" type="${tipo}" autocomplete="${auto}" required ${extra}></label>`;
+const campoAuth=(id,rotulo,tipo,auto,extra='')=>{const inp=`<input id="${id}" name="${id}" type="${tipo}" autocomplete="${auto}" required ${extra}>`;
+  return `<label class="fld"><span>${rotulo}</span>${tipo==='password'?`<span class="senha-box">${inp}<button type="button" class="ver-senha" aria-pressed="false" aria-label="Mostrar senha">Mostrar</button></span>`:inp}</label>`};
+// Mostrar/esconder a senha digitada.
+document.addEventListener('click',e=>{const b=e.target.closest('.ver-senha');if(!b)return;e.preventDefault();const i=b.previousElementSibling,ver=i.type==='password';
+  i.type=ver?'text':'password';b.textContent=ver?'Esconder':'Mostrar';b.setAttribute('aria-pressed',String(ver));b.setAttribute('aria-label',ver?'Esconder senha':'Mostrar senha');i.focus()});
 // Painel ilustrado das telas de entrada: o mesmo W do logo (pontos do logo ampliados).
 const ARTE_AUTH=`<aside class="auth-arte" aria-hidden="true">
   <svg class="arte-graf" viewBox="0 0 520 420" preserveAspectRatio="xMidYMid meet">
@@ -160,7 +164,7 @@ function vooDaMarca(){
 // Tela de entrada/cadastro: o painel ilustrado ao lado do formulário.
 function telaAuth(titulo,intro,campos,botao,extras=''){
   $('#nav').innerHTML='';$('#usuario').hidden=true;document.body.classList.add('sem-sessao');
-  const el=$('#status');el.className='status';el.hidden=false;el.textContent='Desconectado';
+  const el=$('#status');el.className='status fora';el.hidden=false;el.textContent='Desconectado';
   $('#main').innerHTML=`<div class="auth-palco">${ARTE_AUTH}<section class="card auth" aria-labelledby="auth-tit">${MARCA_AUTH()}<h2 id="auth-tit">${titulo}</h2>${intro?`<p class="muted">${intro}</p>`:''}
   <form id="auth-form" class="auth-form" novalidate>${campos}<p class="err" id="auth-err" role="alert" aria-live="assertive"></p>
   <div class="auth-acoes"><button type="submit" class="btn pri">${botao}</button>${extras}</div></form></section></div>`;
@@ -186,7 +190,7 @@ function esperarAuth(enviar){
 }
 const confereSenhas=(a,b)=>$(a).value!==$(b).value?'As duas senhas não são iguais.':'';
 function telaEntrar(msg,cadastroAberto,email){
-  telaAuth('Entrar no Hibraw','',campoAuth('ent-email','E-mail','email','username','inputmode="email" autocapitalize="off" spellcheck="false"')+campoAuth('ent-senha','Senha','password','current-password'),'Entrar',
+  telaAuth('Entrar na sua conta','',campoAuth('ent-email','E-mail','email','username','inputmode="email" autocapitalize="off" spellcheck="false"')+campoAuth('ent-senha','Senha','password','current-password'),'Entrar',
     cadastroAberto?'<button type="button" class="btn ghost" data-ir="cadastro">Criar uma conta</button>':'');
   if(email)$('#ent-email').value=email;
   if(msg){$('#auth-err').textContent=msg;if(/criada|definida/i.test(msg))$('#auth-err').classList.add('ok')}

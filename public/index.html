@@ -180,6 +180,12 @@ button,input,select,textarea{font:inherit;color:inherit}
 .arte-pontos circle{fill:#3d74e0;stroke:#fff;stroke-width:3}
 .arte-pontos .arte-ponta{fill:#fff;stroke:#7cd6f2;stroke-width:5}
 .arte-texto{position:relative;max-width:420px}
+.auth-palco .btn.pri{background:#2554c7;border-color:#2554c7;color:#fff}.auth-palco .btn.pri:hover{background:#1f3b8c;border-color:#1f3b8c}
+.fld .senha-box{position:relative;display:block;font-size:inherit;color:inherit}
+.senha-box input{padding-right:84px}
+.ver-senha{position:absolute;right:4px;top:50%;transform:translateY(-50%);border:0;background:none;color:#2554c7;font-weight:600;font-size:13px;padding:8px 10px;border-radius:6px;cursor:pointer;min-height:32px}
+.ver-senha:hover{background:var(--soft)}
+:root[data-theme="dark"] .ver-senha{color:#7cd6f2}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .ver-senha{color:#7cd6f2}}
 .auth-marca{display:flex;align-items:center;gap:12px;margin-bottom:22px}
 .auth-logo{width:48px;height:48px;flex:none}
 .auth-marca-txt{display:flex;flex-direction:column;gap:5px}
@@ -215,7 +221,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .status{font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:6px;margin-left:6px}
 .status[hidden]{display:none}
 .status::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--pos)}
-.status.busy::before{background:var(--warn)} .status.err::before{background:var(--neg)} .status.err{color:var(--neg)}
+.status.busy::before{background:var(--warn)} .status.err::before{background:var(--neg)}.status.fora::before{background:var(--muted)} .status.err{color:var(--neg)}
 .shell{display:grid;grid-template-columns:220px minmax(0,1fr);align-items:start}
 nav{display:flex;flex-direction:column;gap:2px;padding:18px 12px;position:sticky;top:63px;min-height:calc(100vh - 63px);background:var(--surface);border-right:1px solid var(--line)}
 nav a{padding:9px 12px;color:var(--muted);text-decoration:none;font-weight:500;white-space:nowrap;border-radius:8px;border-left:3px solid transparent}
