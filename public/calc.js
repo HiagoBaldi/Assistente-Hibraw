@@ -107,7 +107,7 @@ function tirMensal(liberado,pagamentos){
 }
 // CET = custo efetivo total: inclui juros, IOF, tarifas e seguros pagos (Res. CMN 3.517/2007 define a exigência; cálculo aqui é estimativa).
 function cet(principal,linhas,custosIniciais,seguroMensal){
-  const liberado=principal-(custosIniciais||0),pag=linhas.map(l=>l.parcela+(seguroMensal||0));
+  const liberado=principal-(custosIniciais||0),pag=linhas.map(l=>l.parcela+(l.extra||0)+(seguroMensal||0)); // antecipação também é saída de caixa
   const am=tirMensal(liberado,pag);return {mensal:am,anual:anualDeMensal(am)};
 }
 
@@ -222,7 +222,8 @@ function comparar(o){
   const dias=Math.max(1,difDias(o.data,o.inicio)),ini=+o.valorInicial||0,fim=+o.valorAtual||0;
   const aa=ini>0&&fim>0?(Math.pow(fim/ini,365/dias)-1)*100:0,periodo=ini>0?(fim/ini-1)*100:0;
   const cdi=+o.cdiAa||0,ipca=+o.ipcaAa||0;
-  return {dias,aa,periodo,cdi,ipca,pctCdi:cdi?aa/cdi*100:null,acimaIpca:((1+aa/100)/(1+ipca/100)-1)*100};
+  const temIpca=o.ipcaAa!==''&&o.ipcaAa!=null&&isFinite(+o.ipcaAa); // sem IPCA informado não dá para dizer o ganho real
+  return {dias,aa,periodo,cdi,ipca,pctCdi:cdi?aa/cdi*100:null,acimaIpca:temIpca?((1+aa/100)/(1+ipca/100)-1)*100:null};
 }
 
 const H={REGRAS,iso,dt,addMeses,addAnos,difDias,mensalDeAnual,anualDeMensal,pmtPrice,tabelaFinanciamento,resumoTabela,tirMensal,cet,iofCredito,

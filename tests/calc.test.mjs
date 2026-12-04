@@ -92,6 +92,11 @@ test("CET sem custos é a própria taxa; com custos fica maior", () => {
   assert.ok(Math.abs(C.cet(10_000_000, l, 0, 0).mensal - 1) < 0.001);
   assert.ok(C.cet(10_000_000, l, 300_000, 0).mensal > 1.4);
 });
+test("CET conta a antecipação como saída de caixa (não cai abaixo da taxa)", () => {
+  const l = C.tabelaFinanciamento({ principal: 30_000_000, taxaMes: 0.79, n: 360, sistema: "SAC", extras: [{ apos: 12, valor: 1_000_000, modo: "prazo" }] });
+  assert.ok(Math.abs(C.cet(30_000_000, l, 0, 0).mensal - 0.79) < 0.001);
+  assert.ok(C.cet(30_000_000, l, 250_000, 0).mensal > 0.79);
+});
 test("IOF crédito PF: 0,38% + 0,0082% ao dia sobre cada amortização (limite 365 dias)", () => {
   // Decreto 6.306/2007, art. 7º (valores marcados "verificar" em REGRAS.iofCredito)
   const linhas = [{ amort: 1_000_000 }, { amort: 1_000_000 }];

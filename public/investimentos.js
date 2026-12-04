@@ -50,6 +50,7 @@ function sincronizar(S,inv,ctx){
     const q=quer.get(t.parc);
     if(t.pago){quer.delete(t.parc);continue}
     if(!q){S.tx.splice(S.tx.indexOf(t),1);datas.push(t.data);continue}
+    if(t.ajustado){quer.delete(t.parc);continue} // valor ou data mudados à mão (ex.: reajuste): respeita
     const novo={valor:q.l.parcela,data:q.d,contaId:inv.contaId||'',desc:descParcela(inv,t.parc,total),lembrete:lembreteDe(inv)};
     if(Object.keys(novo).some(k=>t[k]!==novo[k])){datas.push(t.data,novo.data);Object.assign(t,novo)}
     quer.delete(t.parc);
@@ -65,7 +66,7 @@ function sincronizar(S,inv,ctx){
 const lembreteDe=inv=>inv.lembrete===''||inv.lembrete==null?null:Math.max(0,Math.min(60,+inv.lembrete||0));
 function descParcela(inv,n,total){
   const gr=grupo(inv.tipo);
-  return gr==='prev'?`Aporte ${inv.nome}`:`${gr==='fin'?'Parcela':'Consórcio'} ${inv.nome} (${n}/${total})`;
+  return gr==='prev'?`Aporte ${inv.nome}`:`Parcela ${inv.nome} (${n}/${total})`; // a categoria (Financiamentos/Consórcios) já diz o tipo
 }
 // Quitado/encerrado quando todas as parcelas foram pagas.
 function atualizarStatus(S,inv){

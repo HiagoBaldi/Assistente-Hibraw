@@ -53,6 +53,17 @@ test("pagar a parcela tira da conta; editar o financiamento corrige só as pende
   assert.equal(p[1].valor, C.tabelaFinanciamento(inv.fin)[1].parcela);
   assert.equal(saldo(S, "c1"), 5_000_000 - pago);
 });
+test("parcela pendente ajustada à mão não é sobrescrita ao sincronizar", () => {
+  const S = estado(), inv = financiamento();
+  S.inv.push(inv);
+  I.sincronizar(S, inv, ctx);
+  const p2 = parcelas(S, "f1")[1];
+  Object.assign(p2, { valor: 123_456, ajustado: true });
+  inv.fin.principal = 2_400_000;
+  I.sincronizar(S, inv, ctx);
+  assert.equal(parcelas(S, "f1")[1].valor, 123_456);
+  assert.notEqual(parcelas(S, "f1")[2].valor, 123_456);
+});
 test("prazo menor ou item cancelado remove as parcelas pendentes que sobraram", () => {
   const S = estado(), inv = financiamento({ n: 3 });
   S.inv.push(inv);
