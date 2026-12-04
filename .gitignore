@@ -7,3 +7,5 @@ bot-token.txt
 bot/node_modules/
 bot/auth/
 diagnostico-whatsapp.ps1
+backups/
+.seed-senhas.txt

@@ -8,6 +8,10 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.15.0",
-    "@netlify/database": "2.0.4"
+    "@netlify/database": "2.0.4",
+    "hash-wasm": "4.13.0"
+  },
+  "devDependencies": {
+    "@netlify/database-dev": "1.0.2"
   }
 }
