@@ -71,7 +71,9 @@ const ICONES={
   categorias:'M3 12V4h8l10 10-8 8z M7.5 7.5h.01',
   pessoas:'M9 11a4 4 0 1 0 0-8a4 4 0 0 0 0 8z M2 21a7 7 0 0 1 14 0 M16 3.5a4 4 0 0 1 0 7.5 M22 21a7 7 0 0 0-4.5-6.5',
   ajustes:'M4 6h9 M17 6h3 M15 4v4 M4 12h3 M11 12h9 M9 10v4 M4 18h11 M19 18h1 M17 16v4',
-  atalhos:'M13 2L4 14h7l-1 8 9-12h-7z'};
+  atalhos:'M13 2L4 14h7l-1 8 9-12h-7z',
+  conta:'M12 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8z M4 21a8 8 0 0 1 16 0',
+  usuarios:'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z M9 12l2 2 4-4'};
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>aplicarTema(''));
 
 /* ---------- estado ---------- */
@@ -100,20 +102,113 @@ let S=vazio();
 const U={mes:hoje().slice(0,7),busca:'',agMes:hoje().slice(0,7),agDia:hoje(),tarVer:'pendentes'};
 
 /* ---------- armazenamento: servidor do Hibraw, conta (db) ou navegador ---------- */
-// O navegador guarda só um token de sessão (vale 30 dias), nunca a senha.
-const TOKEN_KEY='hibraw-token';
-try{localStorage.removeItem('hibraw-senha')}catch(e){} // apaga a senha que versões antigas guardavam
-const lerToken=()=>{try{return localStorage.getItem(TOKEN_KEY)||''}catch(e){return ''}};
-const guardarToken=s=>{try{s?localStorage.setItem(TOKEN_KEY,s):localStorage.removeItem(TOKEN_KEY)}catch(e){}};
+// No servidor, cada pessoa entra com e-mail e senha. A sessão fica num cookie que o JavaScript
+// não consegue ler (HttpOnly); toda gravação leva também o código anti-falsificação (CSRF).
+try{localStorage.removeItem('hibraw-senha');localStorage.removeItem('hibraw-token')}catch(e){} // limpa o que versões antigas guardavam
 const idsDe=v=>new Set(Array.isArray(v)?v.map(x=>x&&x.id):[]);
-function pedirSenha(msg){
-  $('#nav').innerHTML='';
-  $('#main').innerHTML=`<section class="card" style="max-width:420px;margin:40px auto;width:100%"><h2>Entrar no Hibraw</h2>
-  <form id="login" class="fld" style="gap:12px"><label class="fld"><span>Senha</span><input id="login-senha" type="password" autocomplete="current-password" required></label>
-  <p class="err" role="alert">${esc(msg||'')}</p><div><button class="btn pri">Entrar</button></div></form></section>`;
-  const el=$('#status');el.className='status';el.textContent='Bloqueado';
-  $('#login-senha').focus();
-  return new Promise(ok=>$('#login').addEventListener('submit',e=>{e.preventDefault();ok($('#login-senha').value)},{once:true}));
+const MSG_BLOQUEIO='Muitas tentativas. Espere 15 minutos e tente de novo.';
+const MSG_SEM_REDE='Sem conexão com o Hibraw. Confira a internet e tente de novo.';
+async function api(metodo,caminho,corpo){
+  const headers={};if(corpo!==undefined)headers['content-type']='application/json';if(metodo!=='GET'&&Store.csrf)headers['x-csrf-token']=Store.csrf;
+  let r;try{r=await fetch('/api/'+caminho,{method:metodo,headers,body:corpo!==undefined?JSON.stringify(corpo):undefined,cache:'no-store',credentials:'same-origin'})}
+  catch(e){return{status:0,ok:false,json:{mensagem:MSG_SEM_REDE}}}
+  let j=null;try{j=await r.json()}catch(e){}
+  return{status:r.status,ok:r.ok,json:j||{}};
+}
+// Mensagem de erro clara para cada resposta do servidor.
+function erroApi(r,padrao){
+  if(r.status===0)return MSG_SEM_REDE;
+  if(r.status===429)return MSG_BLOQUEIO;
+  if(r.json&&r.json.mensagem)return r.json.mensagem;
+  if(r.status===401)return 'Sua sessão terminou. Entre de novo.';
+  return padrao||('Não deu certo (erro '+r.status+'). Tente de novo.');
+}
+const DICA_SENHA='Pelo menos 10 caracteres. Uma frase com palavras é fácil de lembrar e difícil de adivinhar.';
+const campoAuth=(id,rotulo,tipo,auto,extra='')=>`<label class="fld"><span>${rotulo}</span><input id="${id}" name="${id}" type="${tipo}" autocomplete="${auto}" required ${extra}></label>`;
+// Tela de entrada/cadastro: um cartão no meio da página, no visual do Hibraw.
+function telaAuth(titulo,intro,campos,botao,extras=''){
+  $('#nav').innerHTML='';$('#usuario').hidden=true;document.body.classList.add('sem-sessao');
+  const el=$('#status');el.className='status';el.hidden=false;el.textContent='Desconectado';
+  $('#main').innerHTML=`<section class="card auth" aria-labelledby="auth-tit"><h2 id="auth-tit">${titulo}</h2>${intro?`<p class="muted">${intro}</p>`:''}
+  <form id="auth-form" class="auth-form" novalidate>${campos}<p class="err" id="auth-err" role="alert" aria-live="assertive"></p>
+  <div class="auth-acoes"><button type="submit" class="btn pri">${botao}</button>${extras}</div></form></section>`;
+}
+// Espera o envio do formulário. enviar() devolve um texto (erro, o formulário continua) ou o resultado final.
+// Botões com data-ir terminam a tela e devolvem {ir: valor}.
+function esperarAuth(enviar){
+  const f=$('#auth-form'),err=$('#auth-err'),b=f.querySelector('button[type=submit]');
+  const primeiro=f.querySelector('input:not([readonly])');if(primeiro)primeiro.focus();
+  return new Promise(ok=>{
+    f.addEventListener('click',e=>{const x=e.target.closest('[data-ir]');if(x){e.preventDefault();ok({ir:x.dataset.ir})}});
+    f.addEventListener('submit',async e=>{
+      e.preventDefault();if(b.disabled)return;
+      const vazio=[...f.querySelectorAll('input[required]')].find(i=>!i.value.trim());
+      if(vazio){err.textContent='Preencha "'+vazio.closest('label').querySelector('span').textContent+'".';vazio.focus();return}
+      b.disabled=true;err.textContent='';const txt=b.textContent;b.textContent='Aguarde…';
+      let r;try{r=await enviar()}catch(x){r='Algo deu errado. Tente de novo.'}
+      b.disabled=false;b.textContent=txt;
+      if(typeof r==='string'){err.textContent=r;const s=f.querySelector('input[type=password]');if(s&&/senha/i.test(r))s.focus();return}
+      ok(r);
+    });
+  });
+}
+const confereSenhas=(a,b)=>$(a).value!==$(b).value?'As duas senhas não são iguais.':'';
+function telaEntrar(msg,cadastroAberto,email){
+  telaAuth('Entrar no Hibraw','',campoAuth('ent-email','E-mail','email','username','inputmode="email" autocapitalize="off" spellcheck="false"')+campoAuth('ent-senha','Senha','password','current-password'),'Entrar',
+    cadastroAberto?'<button type="button" class="btn ghost" data-ir="cadastro">Criar uma conta</button>':'');
+  if(email)$('#ent-email').value=email;
+  if(msg){$('#auth-err').textContent=msg;if(/criada|definida/i.test(msg))$('#auth-err').classList.add('ok')}
+  if(email)setTimeout(()=>$('#ent-senha').focus());
+  $('#auth-form').insertAdjacentHTML('beforeend','<p class="muted auth-nota">Esqueceu a senha? Peça ao administrador do Hibraw um link para criar uma nova.</p>');
+  return esperarAuth(async()=>{
+    const r=await api('POST','entrar',{email:$('#ent-email').value.trim(),senha:$('#ent-senha').value});
+    if(r.ok)return r.json;
+    $('#ent-senha').value='';
+    return erroApi(r);
+  });
+}
+function telaCadastro(){
+  telaAuth('Criar sua conta','Seus dados ficam separados dos de qualquer outra pessoa que use este Hibraw.',
+    campoAuth('cad-nome','Seu nome','text','name','maxlength="80"')+campoAuth('cad-email','E-mail','email','username','inputmode="email" autocapitalize="off" spellcheck="false"')+
+    campoAuth('cad-senha','Senha','password','new-password','aria-describedby="cad-dica"')+`<small class="muted" id="cad-dica">${DICA_SENHA}</small>`+campoAuth('cad-senha2','Repita a senha','password','new-password'),
+    'Criar conta','<button type="button" class="btn ghost" data-ir="entrar">Já tenho conta</button>');
+  return esperarAuth(async()=>{
+    const dif=confereSenhas('#cad-senha','#cad-senha2');if(dif)return dif;
+    const r=await api('POST','cadastro',{nome:$('#cad-nome').value.trim(),email:$('#cad-email').value.trim(),senha:$('#cad-senha').value});
+    return r.ok?r.json:erroApi(r);
+  });
+}
+function telaPrimeiroAcesso(){
+  telaAuth('Primeiro acesso','Crie a conta de administrador. Os dados que já estão no Hibraw passam a ser desta conta. Para confirmar que é você, digite também a senha antiga da instalação (a variável HIBRAW_SENHA).',
+    campoAuth('pa-nome','Seu nome','text','name','maxlength="80"')+campoAuth('pa-email','E-mail','email','username','inputmode="email" autocapitalize="off" spellcheck="false"')+
+    campoAuth('pa-senha','Nova senha','password','new-password','aria-describedby="pa-dica"')+`<small class="muted" id="pa-dica">${DICA_SENHA}</small>`+campoAuth('pa-senha2','Repita a nova senha','password','new-password')+
+    campoAuth('pa-inst','Senha antiga da instalação','password','off'),'Criar administrador');
+  return esperarAuth(async()=>{
+    const dif=confereSenhas('#pa-senha','#pa-senha2');if(dif)return dif;
+    const r=await api('POST','primeiro-acesso',{nome:$('#pa-nome').value.trim(),email:$('#pa-email').value.trim(),senha:$('#pa-senha').value,senhaInstalacao:$('#pa-inst').value});
+    return r.ok?r.json:erroApi(r);
+  });
+}
+// Link de convite ou de nova senha (#senha=...): o código fica só no navegador até ser usado.
+// Link vencido ou já usado: o servidor responde 410 (e não 404, que o netlify dev tenta servir como página).
+async function telaLink(token){
+  telaAuth('Abrindo o link…','','','Aguarde');$('#auth-form').hidden=true;
+  const v=await api('POST','link/ver',{token});
+  if(!v.ok){
+    telaAuth('Link indisponível',esc(erroApi(v)),'','Ir para a entrada');
+    await esperarAuth(async()=>({}));return{};
+  }
+  const convite=v.json.tipo==='convite';
+  telaAuth(convite?'Boas-vindas ao Hibraw':'Criar uma nova senha',`${esc(v.json.nome)}, ${convite?'crie a senha da sua conta':'escolha uma senha nova'}. Depois é só entrar com o seu e-mail.`,
+    `<label class="fld"><span>E-mail</span><input id="lk-email" type="email" autocomplete="username" value="${esc(v.json.email)}" readonly></label>`+
+    campoAuth('lk-senha','Nova senha','password','new-password','aria-describedby="lk-dica"')+`<small class="muted" id="lk-dica">${DICA_SENHA}</small>`+campoAuth('lk-senha2','Repita a nova senha','password','new-password'),
+    convite?'Criar senha':'Salvar nova senha','<button type="button" class="btn ghost" data-ir="entrar">Cancelar</button>');
+  const r=await esperarAuth(async()=>{
+    const dif=confereSenhas('#lk-senha','#lk-senha2');if(dif)return dif;
+    const u=await api('POST','link/usar',{token,senha:$('#lk-senha').value});
+    return u.ok?u.json:erroApi(u);
+  });
+  return r.ir?{}:{msg:convite?'Senha criada. Entre com seu e-mail e a nova senha.':'Nova senha definida. Entre com ela.',email:r.email};
 }
 function mesclar(id,local,serv,base){
   // Junta o que outra fonte (WhatsApp, outro aparelho) gravou com o que foi alterado aqui.
@@ -128,29 +223,30 @@ function aplicarFatia(id,v){
   else if(FATIAS.includes(id))S[id]=Array.isArray(v)?v:[];
 }
 let precisaRender=false;
-const Store={col:null,modo:'navegador',mapa:{},token:'',papel:'total',base:{},
+const Store={col:null,modo:'navegador',mapa:{},csrf:'',usuario:null,sessaoCaiu:false,base:{},
   async servidor(){
-    let token=lerToken(),msg='';
+    let msg='',email='',link=null;
+    const h=location.hash.match(/^#senha=([A-Za-z0-9_-]{20,100})$/);
+    if(h){link=h[1];history.replaceState(null,'',location.pathname+location.search)} // tira o código da barra de endereço
     for(;;){
-      if(!token){
-        const senha=await pedirSenha(msg);let r;
-        try{r=await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({senha})})}catch(e){msg='Sem conexão. Tente de novo.';continue}
-        if(r.status===404)return this.semServidor();
-        if(r.status===503)return this.semSenha();
-        if(r.status===429){msg='Muitas tentativas erradas. Espere 15 minutos e tente de novo.';continue}
-        if(r.status===401){msg='Senha incorreta.';continue}
-        if(!r.ok){msg='Erro no servidor ('+r.status+'). Tente de novo.';continue}
-        const d=await r.json();token=d.token;guardarToken(token);
+      if(link){const r=await telaLink(link);link=null;msg=r.msg||'';email=r.email||'';if(r.msg)await api('POST','sair',{});continue} // quem usou o link entra com a conta dele
+      const s=await api('GET','sessao');
+      if(s.status===404)return this.semServidor();
+      if(s.status===0||s.status>=500){await semConexao();continue}
+      if(s.status===401){
+        if(s.json.primeiroAcesso){await telaPrimeiroAcesso();continue}
+        let r=await telaEntrar(msg,s.json.cadastroAberto,email);msg='';email='';
+        if(r.ir==='cadastro'){r=await telaCadastro()}
+        continue; // entrou (ou voltou): confere a sessão de novo
       }
-      let r;try{r=await fetch('/api/dados',{headers:{authorization:'Bearer '+token},cache:'no-store'})}catch(e){await semConexao();continue}
-      if(r.status===404)return this.semServidor();
-      if(r.status===503)return this.semSenha();
-      if(r.status===401){token='';guardarToken('');msg='Sua sessão expirou. Entre de novo.';continue}
-      if(!r.ok)throw new Error('servidor '+r.status);
-      const d=await r.json(),m={};
-      for(const [id,f] of Object.entries(d.fatias||{})){m[id]=f.v;this.base[id]={versao:f.versao,ids:idsDe(f.v)}}
-      this.token=token;this.papel=d.papel==='leitura'?'leitura':'total';this.modo='servidor';
-      document.body.classList.toggle('leitura',this.papel==='leitura');
+      if(!s.ok){await semConexao();continue}
+      this.csrf=s.json.csrf;this.usuario=s.json.usuario;
+      const d=await api('GET','dados');
+      if(d.status===401){msg='Sua sessão terminou. Entre de novo.';continue}
+      if(!d.ok){await semConexao();continue}
+      const m={};
+      for(const [id,f] of Object.entries(d.json.fatias||{})){m[id]=f.v;this.base[id]={versao:f.versao,ids:idsDe(f.v)}}
+      this.modo='servidor';document.body.classList.remove('sem-sessao');
       return m;
     }
   },
@@ -159,13 +255,13 @@ const Store={col:null,modo:'navegador',mapa:{},token:'',papel:'total',base:{},
     if(/\.netlify\.app$/.test(location.hostname)){$('#main').innerHTML='<section class="card"><h2>Não consegui falar com o servidor do Hibraw</h2><p class="muted">O servidor não respondeu (erro 404). Seus dados não foram carregados, para não salvar nada só neste navegador. Tente recarregar a página em alguns minutos.</p></section>';$('#status').textContent='Sem conexão com o servidor';$('#status').hidden=false;await new Promise(()=>{})}
     return null;
   },
-  async semSenha(){$('#main').innerHTML='<section class="card"><h2>Falta configurar a senha</h2><p class="muted">Cadastre a variável HIBRAW_SENHA no Netlify e publique de novo.</p></section>';$('#status').textContent='Sem senha configurada';await new Promise(()=>{})},
   async putServidor(id,v){
     for(let i=0;i<4;i++){
       const b=this.base[id]||{versao:0,ids:new Set()};
-      const r=await fetch('/api/fatias/'+encodeURIComponent(id),{method:'PUT',headers:{'content-type':'application/json',authorization:'Bearer '+this.token},body:JSON.stringify({v,versao:b.versao})});
-      if(r.ok){const d=await r.json();this.base[id]={versao:d.versao,ids:idsDe(v)};return}
-      if(r.status===409){const d=await r.json();v=mesclar(id,v,d.v,b);this.base[id]={versao:d.versao,ids:b.ids};continue}
+      const r=await api('PUT','fatias/'+encodeURIComponent(id),{v,versao:b.versao});
+      if(r.ok){this.base[id]={versao:r.json.versao,ids:idsDe(v)};return}
+      if(r.status===409){v=mesclar(id,v,r.json.v,b);this.base[id]={versao:r.json.versao,ids:b.ids};continue}
+      if(r.status===401||r.status===403)this.sessaoCaiu=true; // a sessão acabou (saiu em outro aparelho, trocou a senha, foi desativado)
       throw new Error('http '+r.status);
     }
     throw new Error('conflito');
@@ -201,15 +297,16 @@ const sujos=new Set();let gravando=false,relogio=null,tudoSalvo=false,erroSalvar
 const valorDe=id=>id.startsWith('tx-')?S.tx.filter(t=>t.data.startsWith(id.slice(3))):S[id];
 const mesesTx=()=>[...new Set(S.tx.map(t=>'tx-'+t.data.slice(0,7)))];
 function salvar(...ids){
-  if(Store.modo==='servidor'&&Store.papel==='leitura')return; // acesso só de leitura: nada é gravado
   if(!tudoSalvo){ids=ids.concat(FATIAS,mesesTx());tudoSalvo=true}
   ids.forEach(i=>sujos.add(i));clearTimeout(relogio);relogio=setTimeout(gravar,400);status();
 }
 const salvarTx=(...datas)=>salvar(...datas.filter(Boolean).map(d=>'tx-'+d.slice(0,7)));
 const falhas=new Set();let relogioRetry=null;
+// O servidor confere se cada lançamento aponta para conta, categoria, pessoa e patrimônio que existem: estes vão antes.
+const ORDEM_GRAVAR=['cfg','contas','cats','pessoas','inv'];const ordemGravar=id=>{const i=ORDEM_GRAVAR.indexOf(id);return i<0?9:i};
 async function gravar(){
   if(gravando)return;gravando=true;
-  while(sujos.size){const ids=[...sujos];sujos.clear();for(const id of ids){try{await Store.put(id,valorDe(id));falhas.delete(id)}catch(e){falhas.add(id)}}}
+  while(sujos.size){const ids=[...sujos].sort((a,b)=>ordemGravar(a)-ordemGravar(b));sujos.clear();for(const id of ids){try{await Store.put(id,valorDe(id));falhas.delete(id)}catch(e){falhas.add(id)}}}
   erroSalvar=falhas.size>0;gravando=false;status();
   // O que não salvou tenta de novo sozinho a cada 8 s, sem perder a alteração.
   if(falhas.size){clearTimeout(relogioRetry);relogioRetry=setTimeout(()=>{falhas.forEach(i=>sujos.add(i));gravar()},8000)}
@@ -230,7 +327,7 @@ window.addEventListener('beforeunload',e=>{if(sujos.size||gravando||falhas.size)
 // Busca o que chegou por outro caminho (WhatsApp, outro aparelho) a cada 15 s e ao voltar para a aba.
 async function sincronizar(){
   if(Store.modo!=='servidor'||sujos.size||gravando||falhas.size||document.hidden||ocupado())return;
-  let d;try{const r=await fetch('/api/dados',{headers:{authorization:'Bearer '+Store.token},cache:'no-store'});if(r.status===401){guardarToken('');location.reload();return}if(!r.ok)return;d=await r.json()}catch(e){return}
+  const r=await api('GET','dados');if(r.status===401){location.reload();return}if(!r.ok)return;const d=r.json;
   if(sujos.size||gravando||falhas.size||ocupado())return;
   let mudou=false;
   for(const [id,f] of Object.entries(d.fatias||{})){
@@ -243,8 +340,9 @@ async function sincronizar(){
 setInterval(sincronizar,15000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sincronizar()});
 function status(){
-  $('#usuario').hidden=Store.modo!=='servidor';$('#papel').textContent=Store.papel==='leitura'?'Somente leitura':'Acesso total';
+  cabecalhoUsuario();
   const el=$('#status');el.className='status';el.hidden=false;
+  if(Store.sessaoCaiu){el.classList.add('err');el.innerHTML='Sua sessão terminou. <a href="" class="status-link">Entrar de novo</a>';return}
   if(erroSalvar){el.classList.add('err');el.textContent='Não foi possível salvar. Tentando de novo…';return}
   if(sujos.size||gravando){el.classList.add('busy');el.textContent='Salvando…';return}
   // No servidor, quando está tudo salvo, não mostra nada: só aparece "Salvando…" ou um erro.
@@ -754,7 +852,7 @@ V.ajustes=()=>`<div class="head"><h1>Ajustes</h1></div>
     <p class="muted" style="margin:0">Clique em "Trocar paleta" para ver as ${Object.keys(PALETAS).length} opções. Todas foram conferidas para quem tem daltonismo.</p></section>
   <section class="card"><h2>Categorias</h2><p class="muted">Suas categorias e subcategorias ficam na aba Categorias.</p><div><a class="btn" href="#categorias">Abrir categorias</a></div></section>
   <section class="card"><h2>Backup</h2><p class="muted">Guarde uma cópia dos seus dados ou traga uma cópia de volta.</p><div class="tools"><button class="btn" data-a="backup">Baixar backup</button><button class="btn" data-a="restaurar">Restaurar backup</button></div></section>
-  ${Store.modo==='servidor'?`<section class="card"><h2>WhatsApp e acesso</h2><p class="muted">Mande gastos, receitas, tarefas, compromissos e cartões pelo WhatsApp. Mande "ajuda" para ver exemplos. O que chegar por lá aparece aqui em até 15 segundos.</p><div><button class="btn" data-a="sair">Sair deste aparelho</button></div></section>`:''}
+  ${Store.modo==='servidor'?`<section class="card"><h2>WhatsApp e conta</h2><p class="muted">Mande gastos, receitas, tarefas, compromissos e cartões pelo WhatsApp. Mande "ajuda" para ver exemplos. Cadastre seu número em Minha conta para que as mensagens entrem nas suas finanças. O que chegar por lá aparece aqui em até 15 segundos.</p><div class="tools"><a class="btn" href="#conta">Minha conta</a><button class="btn" data-a="sair">Sair deste aparelho</button></div></section>`:''}
   <section class="card"><h2>Recomeçar</h2><p class="muted">Apaga lançamentos, contas, agenda, tarefas e pessoas. As categorias voltam ao padrão.</p><div><button class="btn danger" data-a="zerar" data-duplo="1">Apagar todos os dados</button></div></section></div>`;
 
 /* ---------- atalhos do WhatsApp: respondidos na hora, sem IA ---------- */
@@ -1366,7 +1464,7 @@ function importarInv(texto){
 }
 
 const ROTAS=[['inicio','Início'],['pagamentos','Pagamentos'],['transacoes','Transações'],['contas','Contas'],['cartoes','Cartões'],['agenda','Agenda'],['tarefas','Tarefas'],['planejamento','Planejamento'],['metas','Metas'],['patrimonio','Patrimônio'],['desempenho','Desempenho'],['categorias','Categorias'],['pessoas','Pessoas'],['ajustes','Ajustes'],['atalhos','Atalhos']];
-const rota=()=>{const h=location.hash.slice(1);return V[h]?h:'inicio'};
+const rota=()=>{const h=location.hash.slice(1);if(h==='usuarios'&&!ehAdmin()||h==='conta'&&Store.modo!=='servidor')return 'inicio';return V[h]?h:'inicio'};
 // Nome no topo: se terminar em W (ex.: HIBRAW), o W vira o mesmo gráfico do logo.
 const W_GRAFICO='<svg class="w-grafico" viewBox="0 0 100 70.5" role="img" aria-label="W"><polyline points="8.5,8.5 29,62 50,27 71,62 92,-4" fill="none" stroke="currentColor" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/><circle cx="92" cy="-4" r="11" fill="currentColor"/></svg>';
 function marca(nome){
@@ -1379,8 +1477,83 @@ function render(){
   const fechado=document.querySelector('.shell').classList.contains('nav-fechada');
   $('#nav').innerHTML=`<button type="button" class="nav-seta" data-a="menu" aria-expanded="${!fechado}" aria-label="${fechado?'Mostrar o menu':'Esconder o menu'}" title="${fechado?'Mostrar o menu':'Esconder o menu'}"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`+
     `<button type="button" class="nav-mais" data-a="mais" aria-haspopup="menu" aria-expanded="false" aria-label="Novo lançamento"${fechado?' data-dica="Novo lançamento"':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14 M5 12h14"/></svg><span class="nav-txt">Novo lançamento</span></button>`+
-    ROTAS.map(x=>`<a href="#${x[0]}"${x[0]===r?' aria-current="page"':''}${fechado?` data-dica="${x[1]}"`:''} aria-label="${x[1]}"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONES[x[0]]||''}"/></svg><span class="nav-txt">${x[1]}</span></a>`).join('');
-  $('#main').innerHTML=(Store.papel==='leitura'&&Store.modo==='servidor'?'<div class="banner"><div><b>Somente leitura.</b> Você pode ver tudo, mas não pode lançar nem alterar nada.</div></div>':'')+V[r]();ajustarGraficos();
+    rotasVisiveis().map(x=>`<a href="#${x[0]}"${x[0]===r?' aria-current="page"':''}${fechado?` data-dica="${x[1]}"`:''} aria-label="${x[1]}"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONES[x[0]]||''}"/></svg><span class="nav-txt">${x[1]}</span></a>`).join('');
+  $('#main').innerHTML=V[r]();ajustarGraficos();
+}
+
+/* ---------- minha conta e usuários (só no servidor) ---------- */
+const ehAdmin=()=>Store.modo==='servidor'&&!!Store.usuario&&Store.usuario.papel==='admin';
+const rotasVisiveis=()=>ROTAS.concat(Store.modo==='servidor'?[['conta','Minha conta']]:[]).concat(ehAdmin()?[['usuarios','Usuários']]:[]);
+function cabecalhoUsuario(){
+  const u=Store.modo==='servidor'&&Store.usuario;$('#usuario').hidden=!u;if(!u)return;
+  $('#u-nome').textContent=u.nome;$('#papel').textContent=u.papel==='admin'?'Administrador':u.email;
+  $('#u-avatar').textContent=(String(u.nome).trim()[0]||'?').toUpperCase();$('#u-link').setAttribute('aria-label','Minha conta: '+u.nome);
+}
+const dataHora=d=>d?new Date(d).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}):'nunca';
+V.conta=()=>{const u=Store.usuario||{};return `<div class="head"><h1>Minha conta</h1></div>
+  <div class="grid2"><section class="card"><h2>Seu perfil</h2><form id="form-perfil" class="auth-form" novalidate>
+    <label class="fld"><span>Nome</span><input id="pf-nome" value="${esc(u.nome||'')}" maxlength="80" autocomplete="name" required></label>
+    <label class="fld"><span>E-mail (usado para entrar)</span><input value="${esc(u.email||'')}" readonly aria-readonly="true"></label>
+    <label class="fld"><span>WhatsApp</span><input id="pf-whats" inputmode="numeric" autocomplete="tel" placeholder="5511999998888" value="${esc(u.whatsapp||'')}" aria-describedby="pf-whats-dica"><small id="pf-whats-dica">Com DDI e DDD, só números. As mensagens que chegarem deste número entram na sua conta.</small></label>
+    <p class="err" id="pf-err" role="alert"></p><div><button type="submit" class="btn pri" id="pf-btn">Salvar perfil</button></div></form></section>
+  <section class="card"><h2>Trocar senha</h2><form id="form-senha" class="auth-form" novalidate>
+    <input type="email" autocomplete="username" value="${esc(u.email||'')}" hidden>
+    <label class="fld"><span>Senha atual</span><input id="ts-atual" type="password" autocomplete="current-password" required></label>
+    <label class="fld"><span>Nova senha</span><input id="ts-nova" type="password" autocomplete="new-password" required aria-describedby="ts-dica"><small id="ts-dica">${DICA_SENHA}</small></label>
+    <label class="fld"><span>Repita a nova senha</span><input id="ts-nova2" type="password" autocomplete="new-password" required></label>
+    <p class="err" id="ts-err" role="alert"></p><div><button type="submit" class="btn pri" id="ts-btn">Trocar senha</button></div></form></section>
+  <section class="card"><h2>Trocar de conta</h2><p class="muted">Você está conectado como <b>${esc(u.nome||'')}</b> (${esc(u.email||'')}). Saia para que outra pessoa entre com a conta dela neste aparelho. Os dados de cada conta ficam separados.</p>
+    <div><button type="button" class="btn" data-a="sair">Sair e entrar com outra conta</button></div></section></div>`};
+document.addEventListener('submit',e=>{if(e.target.id==='form-perfil')A.salvarPerfil();else if(e.target.id==='form-senha')A.trocarSenha()});
+
+const ACOES_AUD={login:'entrou',logout:'saiu',login_falhou:'errou a senha ao entrar',login_conta_desativada:'tentou entrar com a conta desativada',cadastro:'criou a própria conta',
+  primeiro_acesso:'fez o primeiro acesso (administrador)',convite_aceito:'aceitou o convite',senha_redefinida:'definiu nova senha pelo link',senha_trocada:'trocou a senha',
+  admin_criou_usuario:'criou a conta de',admin_gerou_link_senha:'gerou um link de senha para',admin_ativou_usuario:'reativou',admin_desativou_usuario:'desativou',admin_mudou_ajuste:'mudou quem pode criar conta'};
+function carregarAdm(){
+  if(U.admCarregando)return;U.admCarregando=true;
+  Promise.all([api('GET','admin/usuarios'),api('GET','admin/auditoria'),api('GET','admin/ajustes')]).then(([u,a,j])=>{
+    U.admCarregando=false;
+    U.adm=u.ok?{usuarios:u.json.usuarios||[],eventos:a.ok?a.json.eventos||[]:[],cadastroAberto:!!(j.ok&&j.json.cadastroAberto)}:{erro:erroApi(u)};
+    if(rota()==='usuarios')render();
+  });
+}
+V.usuarios=()=>{
+  const cab=`<div class="head"><h1>Usuários</h1><span class="sp"></span>${U.adm&&!U.adm.erro?'<button class="btn pri" data-a="admNovo">Novo usuário</button>':''}</div>`;
+  if(!U.adm){carregarAdm();return cab+'<p class="load">Carregando…</p>'}
+  if(U.adm.erro)return cab+`<section class="card"><p class="err" role="alert">${esc(U.adm.erro)}</p><div><button class="btn" data-a="admRecarregar">Tentar de novo</button></div></section>`;
+  const eu=Store.usuario.id;
+  const linhas=U.adm.usuarios.map(x=>`<li class="row"><div class="what"><b>${esc(x.nome)}${x.id===eu?' <span class="pill">você</span>':''}</b><span>${esc(x.email)} · último acesso: ${dataHora(x.ultimoAcesso)}</span></div>
+    <div class="acts"><span class="pill${x.papel==='admin'?' ok':''}">${x.papel==='admin'?'Administrador':'Usuário'}</span>${!x.ativo?'<span class="pill bad">Desativado</span>':!x.senhaDefinida?'<span class="pill warn">Convite pendente</span>':''}
+    ${x.ativo?`<button class="btn sm ghost" data-a="admLink" data-id="${esc(x.id)}">${x.senhaDefinida?'Link de nova senha':'Novo convite'}</button>`:''}
+    ${x.id!==eu?`<button class="btn sm${x.ativo?' danger':''}" data-a="admAtivo" data-id="${esc(x.id)}" data-ativo="${x.ativo?'0':'1'}"${x.ativo?' data-duplo="1"':''}>${x.ativo?'Desativar':'Reativar'}</button>`:''}</div></li>`);
+  const evs=U.adm.eventos.slice(0,60).map(e=>`<li class="row"><div class="what"><b>${esc(e.ator||'Alguém')} ${esc(ACOES_AUD[e.acao]||e.acao)}${e.alvo&&e.acao.startsWith('admin_')?' '+esc(e.alvo):''}</b><span>${dataHora(e.quando)}${e.acao==='admin_mudou_ajuste'&&e.detalhe?' · '+(e.detalhe.cadastroAberto?'cadastro aberto':'só o administrador cria contas'):''}</span></div></li>`);
+  return cab+`<div class="banner"><div>Aqui você gerencia quem usa o Hibraw. Como administrador, você vê nome, e-mail e acessos, <b>nunca as finanças de outra pessoa</b>.</div></div>
+  <section class="card"><h2>Contas</h2>${lista(linhas,'Nenhuma conta ainda.')}
+    <p class="muted" style="margin:0">Sem envio de e-mail: ao criar uma conta ou pedir nova senha, o Hibraw mostra um link uma única vez. Envie para a pessoa por um canal de confiança.</p></section>
+  <div class="grid2"><section class="card"><h2>Quem pode criar conta</h2>
+    <label class="chk"><input type="checkbox" id="adm-cadastro"${U.adm.cadastroAberto?' checked':''}> Qualquer pessoa pode criar a própria conta na tela de entrada</label>
+    <p class="muted" style="margin:0">Desligado (recomendado): só o administrador cria contas, por convite.</p></section>
+  <section class="card"><h2>Registro de atividades</h2><div class="aud">${lista(evs,'Nada registrado ainda.')}</div></section></div>`;
+};
+document.addEventListener('change',async e=>{
+  if(e.target.id!=='adm-cadastro')return;const el=e.target;el.disabled=true;
+  const r=await api('PUT','admin/ajustes',{cadastroAberto:el.checked});el.disabled=false;
+  if(!r.ok){el.checked=!el.checked;avisar('Não foi possível mudar',erroApi(r));return}
+  U.adm=null;render();
+});
+function avisar(titulo,texto){abrirForm({titulo,campos:[],botao:'Entendi',salvar(){}});const e=$('#f-err');e.style.color='var(--ink)';e.textContent=texto}
+function mostrarLink(d,nome){
+  const convite=d.tipo!=='redefinir';
+  abrirForm({titulo:convite?'Convite pronto':'Link de nova senha pronto',campos:[],botao:'Já enviei',salvar(){}});
+  $('#f-err').insertAdjacentHTML('beforebegin',`<p>Envie este link para <b>${esc(nome)}</b> por um canal de confiança (pessoalmente ou por mensagem). Ele vale ${esc(d.horas)} horas e só funciona uma vez.</p>
+    <p><b>Ele não aparece de novo.</b> Se perder, gere outro: o anterior deixa de valer.</p>
+    <div class="link-box"><input id="lk-copiar" readonly value="${esc(d.link)}" aria-label="Link para ${esc(nome)}"><button type="button" class="btn" data-a="copiarLink">Copiar</button></div>`);
+  $('#lk-copiar').select();
+}
+async function admCriar(o){
+  const r=await api('POST','admin/usuarios',{nome:o.nome,email:o.email,papel:o.papel});
+  if(!r.ok){A.admNovo(null,o);$('#f-err').textContent=erroApi(r);return}
+  U.adm=null;render();mostrarLink({...r.json,tipo:'convite'},o.nome);
 }
 
 /* ---------- formulário genérico ---------- */
@@ -1644,7 +1817,40 @@ const A={
   tarVer(el){U.tarVer=el.dataset.v;render()},
   importar:()=>$('#arq-extrato').click(),restaurar:()=>$('#arq-backup').click(),
   excluirForm(){if(F&&F.excluir){F.excluir();fechar();render()}},
-  async sair(){try{await fetch('/api/sair',{method:'POST',headers:{authorization:'Bearer '+Store.token}})}catch(e){}guardarToken('');location.reload()},
+  async salvarPerfil(){
+    const err=$('#pf-err'),b=$('#pf-btn');err.className='err';err.textContent='';b.disabled=true;
+    const r=await api('PUT','perfil',{nome:$('#pf-nome').value.trim(),whatsapp:$('#pf-whats').value.trim()});b.disabled=false;
+    if(!r.ok){err.textContent=erroApi(r);return}
+    Store.usuario=r.json.usuario;cabecalhoUsuario();err.classList.add('ok');err.textContent='Perfil salvo.';
+  },
+  async trocarSenha(){
+    const err=$('#ts-err'),b=$('#ts-btn');err.className='err';err.textContent='';
+    const atual=$('#ts-atual').value,nova=$('#ts-nova').value;
+    if(!atual){err.textContent='Digite a senha atual.';$('#ts-atual').focus();return}
+    if(!nova){err.textContent='Digite a nova senha.';$('#ts-nova').focus();return}
+    if(nova!==$('#ts-nova2').value){err.textContent='As duas senhas novas não são iguais.';$('#ts-nova2').focus();return}
+    b.disabled=true;const r=await api('POST','senha',{atual,nova});b.disabled=false;
+    if(!r.ok){err.textContent=erroApi(r);(r.json.erro==='atual'?$('#ts-atual'):$('#ts-nova')).focus();return}
+    ['#ts-atual','#ts-nova','#ts-nova2'].forEach(s=>$(s).value='');err.classList.add('ok');err.textContent='Senha trocada. Os outros aparelhos em que você estava conectado foram desconectados.';
+  },
+  admRecarregar(){U.adm=null;render()},
+  admNovo(el,valores){abrirForm({titulo:'Novo usuário',valores:valores||{papel:'usuario'},botao:'Criar e gerar convite',
+    campos:[{k:'nome',l:'Nome',req:true},{k:'email',l:'E-mail',t:'email',req:true},{k:'papel',l:'Tipo de conta',t:'select',o:[{v:'usuario',t:'Usuário (só as próprias finanças)'},{v:'admin',t:'Administrador (também gerencia as contas)'}]}],
+    salvar(o){if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(o.email))return 'Digite um e-mail válido.';admCriar(o)}})},
+  async admLink(el){
+    const x=(U.adm&&U.adm.usuarios||[]).find(u=>u.id===el.dataset.id);if(!x)return;el.disabled=true;
+    const r=await api('POST','admin/usuarios/'+encodeURIComponent(x.id)+'/link',{});el.disabled=false;
+    if(!r.ok){avisar('Não foi possível gerar o link',erroApi(r));return}
+    mostrarLink(r.json,x.nome);
+  },
+  async admAtivo(el){
+    el.disabled=true;const r=await api('PUT','admin/usuarios/'+encodeURIComponent(el.dataset.id)+'/ativo',{ativo:el.dataset.ativo==='1'});
+    if(!r.ok){el.disabled=false;avisar('Não foi possível mudar',erroApi(r));return}
+    U.adm=null;render();
+  },
+  copiarLink(el){const i=$('#lk-copiar');i.select();
+    (navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.reject()).then(()=>{el.textContent='Copiado'},()=>{try{document.execCommand('copy');el.textContent='Copiado'}catch(e){el.textContent='Copie com Ctrl+C'}})},
+  async sair(){if(sujos.size||gravando)await gravar();await api('POST','sair',{});Store.csrf='';history.replaceState(null,'',location.pathname);location.reload()},
   novaRenda:()=>formRenda(),editRenda:el=>formRenda(achar(plano().rendas,el.dataset.id)),
   modeloAtivo(el){plano().ativo=el.dataset.id;U.editModelo=null;salvar('cfg');render()},
   editModelo(){U.editModelo={id:plano().ativo};render()},
@@ -1769,7 +1975,7 @@ document.addEventListener('input',e=>{if(e.target.id==='inv-busca'){U.invBusca=e
 document.addEventListener('change',e=>{if(e.target.id==='inv-filtro'){U.invFiltro=e.target.value;render()}});
 $('#arq-inv').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>importarInv(String(r.result));r.readAsText(f,'UTF-8');e.target.value=''});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#modal').hidden)fechar()});
-window.addEventListener('hashchange',()=>{U.cartaoVer=null;U.selTx=null;if(U.invManter)U.invManter=false;else U.invVer=null;render();window.scrollTo(0,0)}); // trocar de tela fecha o cartão aberto, o item de patrimônio e a seleção
+window.addEventListener('hashchange',()=>{if(location.hash==='#usuarios')U.adm=null;U.cartaoVer=null;U.selTx=null;if(U.invManter)U.invManter=false;else U.invVer=null;render();window.scrollTo(0,0)}); // trocar de tela fecha o cartão aberto, o item de patrimônio e a seleção
 
 /* ---------- início ---------- */
 (async()=>{

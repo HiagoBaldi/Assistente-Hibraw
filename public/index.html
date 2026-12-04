@@ -162,7 +162,18 @@ button,input,select,textarea{font:inherit;color:inherit}
 .avatar{width:30px;height:30px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-weight:700;font-size:13px;flex:none}
 .u-txt{display:flex;flex-direction:column;line-height:1.2}
 .u-txt b{font-size:13px;font-weight:600}
-.u-txt small{font-size:11.5px;color:var(--muted)}
+.u-txt small{font-size:11.5px;color:var(--muted);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.u-link{display:flex;align-items:center;gap:8px;color:inherit;text-decoration:none;border-radius:8px}
+.u-link:hover b{text-decoration:underline}
+.status-link{color:inherit;font-weight:600}
+.auth{max-width:440px;margin:40px auto;width:100%}
+.auth-form{display:flex;flex-direction:column;gap:12px}
+.auth-acoes{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.auth-nota{font-size:13px;margin:0}
+.link-box{display:flex;gap:8px}.link-box input{flex:1;min-width:0}
+.aud{max-height:420px;overflow:auto}
+.auth input[readonly],#main .fld input[readonly]{background:var(--soft);color:var(--muted)}
+.sem-sessao nav{display:none}.sem-sessao .shell{grid-template-columns:minmax(0,1fr)}
 .brand-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:10px;font:700 21px/1 var(--f-display);letter-spacing:.08em;text-transform:uppercase}
 .sp{flex:1}
@@ -447,7 +458,7 @@ body.leitura [data-a="selEntrar"]{display:none}
 :root[data-theme="dark"] .pill.bad{color:#2a0a06}
 .empty{color:var(--muted);padding:14px 0}
 .tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-input[type=text],input[type=search],input[type=date],input[type=time],input[type=number],input:not([type]),select,textarea{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0;width:100%}
+input[type=text],input[type=search],input[type=email],input[type=password],input[type=tel],input[type=date],input[type=time],input[type=number],input:not([type]),select,textarea{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0;width:100%}
 .tools input{width:220px}
 .chart{width:100%;height:auto;display:block}
 .chart text{font:11px var(--f-body);fill:var(--muted)}
@@ -501,6 +512,7 @@ input[type=text],input[type=search],input[type=date],input[type=time],input[type
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .sheet-foot{display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap}
 .err{color:var(--neg);font-size:13.5px;min-height:1em}
+.err.ok{color:var(--pos)}
 textarea{min-height:140px;font:12px ui-monospace,Consolas,monospace}
 .load{padding:60px 0;text-align:center;color:var(--muted)}
 @media (max-width:520px){.val{text-align:left;min-width:0}.big{font-size:34px}.two{grid-template-columns:1fr}.tools input{width:100%}}
@@ -512,7 +524,7 @@ textarea{min-height:140px;font:12px ui-monospace,Consolas,monospace}
   <div class="brand-row"><div class="brand"><svg class="logo" viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="logo-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7cd6f2"/><stop offset="1" stop-color="#3d74e0"/></linearGradient><linearGradient id="logo-tile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7cd6f2"/><stop offset=".6" stop-color="#3d74e0"/><stop offset="1" stop-color="#1f3b8c"/></linearGradient></defs><rect class="logo-fundo" x="8" y="8" width="184" height="184" rx="46" fill="url(#logo-tile)"/><g class="logo-linhas"><path d="M24 30 V172 H182" fill="none" stroke="#7cd6f2" stroke-opacity=".55" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><polyline points="44,64 76,142 104,96 132,142 170,44" fill="none" stroke="url(#logo-g)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><g fill="#3d74e0"><circle cx="44" cy="64" r="8"/><circle cx="76" cy="142" r="8"/><circle cx="104" cy="96" r="8"/><circle cx="132" cy="142" r="8"/></g><circle cx="170" cy="44" r="11" fill="#3d74e0"/></g><g class="logo-linhas-claras"><path class="logo-eixo" d="M46 48 V154 H158" fill="none" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><polyline class="logo-traco" points="62,78 84,130 104,98 124,130 150,66" fill="none" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/><circle class="logo-ponta" cx="150" cy="66" r="12"/></g></svg><span class="brand-txt"><span id="marca">Hibraw</span><small class="slogan">Organização que transforma.</small></span></div><span class="sp"></span>
     <div class="conta-box"><span class="status" id="status">Carregando</span>
       <button type="button" class="icone" id="tema" data-a="tema" aria-label="Mudar para o tema escuro" title="Mudar tema"></button>
-      <div class="usuario" id="usuario" hidden><span class="avatar" aria-hidden="true">H</span><span class="u-txt"><b>Conectado</b><small id="papel">Acesso total</small></span><button type="button" class="btn sm" data-a="sair">Sair</button></div>
+      <div class="usuario" id="usuario" hidden><a class="u-link" id="u-link" href="#conta" title="Minha conta"><span class="avatar" id="u-avatar" aria-hidden="true">H</span><span class="u-txt"><b id="u-nome">Conectado</b><small id="papel"></small></span></a><button type="button" class="btn sm" data-a="sair" title="Sair e entrar com outra conta">Sair</button></div>
     </div></div>
 </div></header>
 <div class="shell"><nav id="nav" aria-label="Seções"></nav>
