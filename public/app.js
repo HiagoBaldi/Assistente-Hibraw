@@ -687,7 +687,7 @@ V.agenda=()=>{
   <div class="cal">${['D','S','T','Q','Q','S','S'].map(x=>`<span class="dow">${x}</span>`).join('')}${cel}</div>
   <div class="cal-leg"><span><i class="p-ev"></i>Compromisso</span><span><i class="p-pag"></i>A pagar</span><span><i class="p-rec"></i>A receber</span><span><i class="p-tar"></i>Tarefa</span></div></section>
   <section class="card"><h2>${dt(U.agDia).toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'})}</h2>
-  ${nada?'<p class="empty">Dia livre.</p>':''}
+  ${nada?'<p class="empty">Nada marcado para este dia. Use “Novo compromisso” ou “Nova tarefa” para planejar.</p>':''}
   ${x.ev.length?`<h3>Compromissos</h3>${lista(x.ev.map(e=>`<li class="row"><div class="when">${esc(e.ini||'')}</div><div class="what"><b>${esc(e.titulo)}</b><span>${[e.fim?'até '+e.fim:'',e.local,fq[e.freq]?'repete '+fq[e.freq]:'',nomeDe(S.pessoas,e.pessoaId)].filter(Boolean).map(esc).join(' · ')}</span></div><div class="acts"><button class="btn sm ghost" data-a="editEv" data-id="${esc(e.id)}">Editar</button></div></li>`),'')}`:''}
   ${x.pag.length?`<h3>A pagar · ${soma(x.pag)}</h3>${lista(x.pag.map(p=>p.html),'')}`:''}
   ${x.rec.length?`<h3>A receber · ${soma(x.rec)}</h3>${lista(x.rec.map(p=>p.html),'')}`:''}
