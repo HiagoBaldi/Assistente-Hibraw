@@ -125,7 +125,7 @@ function erroApi(r,padrao){
 }
 const DICA_SENHA='Pelo menos 10 caracteres. Uma frase com palavras é fácil de lembrar e difícil de adivinhar.';
 const campoAuth=(id,rotulo,tipo,auto,extra='')=>`<label class="fld"><span>${rotulo}</span><input id="${id}" name="${id}" type="${tipo}" autocomplete="${auto}" required ${extra}></label>`;
-// Painel ilustrado das telas de entrada: o mesmo W do logo (pontos do logo ampliados), com recados do dia a dia presos nos pontos.
+// Painel ilustrado das telas de entrada: o mesmo W do logo (pontos do logo ampliados).
 const ARTE_AUTH=`<aside class="auth-arte" aria-hidden="true">
   <svg class="arte-graf" viewBox="0 0 520 420" preserveAspectRatio="xMidYMid meet">
     <defs><linearGradient id="arte-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cd6f2" stop-opacity=".32"/><stop offset="1" stop-color="#7cd6f2" stop-opacity="0"/></linearGradient>
@@ -136,17 +136,32 @@ const ARTE_AUTH=`<aside class="auth-arte" aria-hidden="true">
     <polyline class="arte-traco" pathLength="1" points="98,112 191,314 273,195 354,314 465,60"/>
     <g class="arte-pontos">${[[98,112],[191,314],[273,195],[354,314]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="7"/>`).join('')}<circle class="arte-ponta" cx="465" cy="60" r="16"/></g>
   </svg>
-  <div class="arte-recado arte-zap"><span class="zap-eu">gastei 42,90 no mercado</span><span class="zap-hb"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Lançado em Alimentação</span></div>
-  <div class="arte-recado arte-pago"><i class="arte-ic ok"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i><span><b>Aluguel</b>pago no dia 5</span></div>
-  <div class="arte-recado arte-fatura"><i class="arte-ic aviso"><svg viewBox="0 0 24 24"><path d="M3 6h18v12H3z M3 10h18"/></svg></i><span><b>Fatura do cartão</b>vence em 3 dias</span></div>
-  <div class="arte-recado arte-meta"><span><b>Reserva de emergência</b>R$ 6.800 de R$ 10.000</span><span class="meta-trilho"><span></span></span></div>
-  <div class="arte-texto"><p class="arte-tit">Contas, cartões e metas no mesmo lugar.</p><p>Mande um gasto pelo WhatsApp e ele aparece aqui, já na categoria certa.</p></div>
+  <div class="arte-texto"><p class="arte-tit">Hora de transformar suas finanças.</p><p>O primeiro passo você já deu. Daqui em diante, o Hibraw acompanha cada conta, cartão e meta junto com você.</p></div>
 </aside>`;
+// Logo do HIBRAW no topo do formulário: o quadrado com o gráfico, o nome com o W de gráfico e o slogan.
+const MARCA_AUTH=()=>`<div class="auth-marca"><svg class="auth-logo" viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="auth-tile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7cd6f2"/><stop offset=".6" stop-color="#3d74e0"/><stop offset="1" stop-color="#1f3b8c"/></linearGradient></defs><rect x="8" y="8" width="184" height="184" rx="46" fill="url(#auth-tile)"/><path d="M46 48 V154 H158" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><polyline points="62,78 84,130 104,98 124,130 150,66" fill="none" stroke="#fff" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/><circle cx="150" cy="66" r="12" fill="#fff"/></svg><span class="auth-marca-txt"><span class="auth-nome" role="img" aria-label="HIBRAW">HIBRA${W_GRAFICO}</span><small class="slogan">Organização que transforma.</small></span></div>`;
+// Depois de entrar, o logo do formulário desliza até o lugar dele no topo da página (em vez de sumir).
+// Chamar antes do render(): copia o logo onde ele está; a função devolvida faz o voo depois do render().
+function vooDaMarca(){
+  const orig=document.querySelector('.auth-marca');
+  if(!orig||matchMedia('(prefers-reduced-motion: reduce)').matches||!orig.animate)return null;
+  const de=orig.getBoundingClientRect(),copia=orig.cloneNode(true);
+  copia.setAttribute('aria-hidden','true');copia.classList.add('auth-marca-voo');
+  Object.assign(copia.style,{left:de.left+'px',top:de.top+'px',width:de.width+'px'});
+  document.body.appendChild(copia);
+  return()=>{
+    const alvo=document.querySelector('.brand');if(!alvo){copia.remove();return}
+    const para=alvo.getBoundingClientRect(),k=para.height/de.height,fim=`translate(${para.left-de.left}px,${para.top-de.top}px) scale(${k})`;
+    alvo.style.visibility='hidden';
+    const a=copia.animate([{transform:'none'},{transform:fim}],{duration:750,easing:'cubic-bezier(.65,0,.35,1)',fill:'forwards'});
+    a.onfinish=()=>{alvo.style.visibility='';copia.animate([{opacity:1},{opacity:0}],{duration:180,fill:'forwards'}).onfinish=()=>copia.remove()};
+  };
+}
 // Tela de entrada/cadastro: o painel ilustrado ao lado do formulário.
 function telaAuth(titulo,intro,campos,botao,extras=''){
   $('#nav').innerHTML='';$('#usuario').hidden=true;document.body.classList.add('sem-sessao');
   const el=$('#status');el.className='status';el.hidden=false;el.textContent='Desconectado';
-  $('#main').innerHTML=`<div class="auth-palco">${ARTE_AUTH}<section class="card auth" aria-labelledby="auth-tit"><h2 id="auth-tit">${titulo}</h2>${intro?`<p class="muted">${intro}</p>`:''}
+  $('#main').innerHTML=`<div class="auth-palco">${ARTE_AUTH}<section class="card auth" aria-labelledby="auth-tit">${MARCA_AUTH()}<h2 id="auth-tit">${titulo}</h2>${intro?`<p class="muted">${intro}</p>`:''}
   <form id="auth-form" class="auth-form" novalidate>${campos}<p class="err" id="auth-err" role="alert" aria-live="assertive"></p>
   <div class="auth-acoes"><button type="submit" class="btn pri">${botao}</button>${extras}</div></form></section></div>`;
 }
@@ -2000,5 +2015,7 @@ window.addEventListener('hashchange',()=>{if(location.hash==='#usuarios')U.adm=n
   const m=await Store.init(),chaves=Object.keys(m);
   if(chaves.length){const s=vazio();for(const k of FATIAS)if(m[k]!==undefined)s[k]=m[k];s.cfg=Object.assign(vazio().cfg,s.cfg);s.tx=chaves.filter(k=>k.startsWith('tx-')).flatMap(k=>Array.isArray(m[k])?m[k]:[]);S=s;tudoSalvo=true}
   else S=Store.modo==='servidor'?vazio():exemplos();
+  const voo=vooDaMarca();
   gerarRecorrencias();gerarInvest();status();render();
+  if(voo)voo();
 })();
