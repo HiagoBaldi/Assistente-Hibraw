@@ -126,7 +126,7 @@ export default async (req, context) => {
     if (rota("POST", "link", "ver")) {
       const c = await corpoDe(req);
       const t = await verTokenSenha(texto(c?.token, 100));
-      return t ? json({ nome: t.nome, email: t.email, tipo: t.tipo }) : json({ erro: "link", mensagem: "Este link venceu ou já foi usado. Peça um novo ao administrador." }, 404);
+      return t ? json({ nome: t.nome, email: t.email, tipo: t.tipo }) : json({ erro: "link", mensagem: "Este link venceu ou já foi usado. Peça um novo ao administrador." }, 410);
     }
 
     if (rota("POST", "link", "usar")) {
@@ -134,11 +134,11 @@ export default async (req, context) => {
       const c = await corpoDe(req);
       const tk = texto(c?.token, 100), senha = texto(c?.senha, 400);
       const info = await verTokenSenha(tk);
-      if (!info) { await registrarFalha(ip); return json({ erro: "link", mensagem: "Este link venceu ou já foi usado. Peça um novo ao administrador." }, 404); }
+      if (!info) { await registrarFalha(ip); return json({ erro: "link", mensagem: "Este link venceu ou já foi usado. Peça um novo ao administrador." }, 410); }
       const prob = problemaDaSenha(senha, { email: info.email, nome: info.nome });
       if (prob) return json({ erro: "senha", mensagem: prob }, 400);
       const usado = await usarTokenSenha(tk); // gasta o link de forma atômica (vale uma vez)
-      if (!usado) return json({ erro: "link", mensagem: "Este link venceu ou já foi usado. Peça um novo ao administrador." }, 404);
+      if (!usado) return json({ erro: "link", mensagem: "Este link venceu ou já foi usado. Peça um novo ao administrador." }, 410);
       await definirSenha(usado.usuario_id, await gerarHash(senha));
       await encerrarSessoesDo(usado.usuario_id); // sessões antigas caem depois de trocar a senha
       await auditar({ ator: usado.usuario_id, acao: usado.tipo === "convite" ? "convite_aceito" : "senha_redefinida", alvo: usado.usuario_id, ip });

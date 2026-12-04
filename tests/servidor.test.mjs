@@ -280,7 +280,7 @@ test("admin: cria usuário com link de convite que vale uma vez; não-admin nem 
   assert.equal((await pedir("POST", "/api/link/ver", { corpo: { token } })).json.email, email);
   assert.equal((await pedir("POST", "/api/link/usar", { corpo: { token, senha: "123456789012" } })).status, 400, "senha fraca");
   assert.equal((await pedir("POST", "/api/link/usar", { corpo: { token, senha: "Girafa-Amarela-Pulando" } })).status, 200);
-  assert.equal((await pedir("POST", "/api/link/usar", { corpo: { token, senha: "Girafa-Amarela-Pulando2" } })).status, 404, "link usado de novo");
+  assert.equal((await pedir("POST", "/api/link/usar", { corpo: { token, senha: "Girafa-Amarela-Pulando2" } })).status, 410, "link usado de novo");
   assert.equal((await pedir("POST", "/api/entrar", { corpo: { email, senha: "Girafa-Amarela-Pulando" }, ip: novoIp() })).status, 200);
   // Categorias do convidado são cópias próprias (ids diferentes das do admin).
   const catsAdm = await dados.dadosDo(adm.id).lerFatia("cats"), catsNovo = await dados.dadosDo(c.json.usuario.id).lerFatia("cats");
@@ -295,7 +295,7 @@ test("link de senha vencido não funciona", async () => {
   const u = await novoUsuario();
   const { token } = await auth.criarTokenSenha(u.id, "redefinir");
   await dados.db().sql`UPDATE tokens_senha SET expira = NOW() - INTERVAL '1 minute' WHERE usuario_id = ${u.id}`;
-  assert.equal((await pedir("POST", "/api/link/usar", { corpo: { token, senha: "Tatu-Bola-Cantando-9" } })).status, 404);
+  assert.equal((await pedir("POST", "/api/link/usar", { corpo: { token, senha: "Tatu-Bola-Cantando-9" } })).status, 410);
 });
 test("admin não lê finanças de outra pessoa por nenhuma rota", async () => {
   const adm = await novoUsuario("admin"), u = await novoUsuario();
