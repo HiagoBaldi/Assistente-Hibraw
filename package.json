@@ -3,6 +3,9 @@
   "private": true,
   "type": "module",
   "description": "Hibraw: painel pessoal de finanças, agenda e tarefas, com lançamentos pelo WhatsApp",
+  "scripts": {
+    "test": "node --test tests/"
+  },
   "dependencies": {
     "@anthropic-ai/sdk": "1.15.0",
     "@netlify/database": "2.0.4"

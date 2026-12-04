@@ -6,7 +6,7 @@ let _db = null;
 export const db = () => (_db ??= getDatabase());
 
 // Ids válidos de fatia: os mesmos que a página usa.
-export const FATIAS = ["cfg", "contas", "cats", "rec", "eventos", "tarefas", "pessoas"];
+export const FATIAS = ["cfg", "contas", "cats", "rec", "eventos", "tarefas", "pessoas", "inv", "invlog"];
 export const idValido = (id) => FATIAS.includes(id) || /^tx-\d{4}-\d{2}$/.test(id);
 
 // Categorias padrão, iguais às da página, para quando o banco ainda está vazio.

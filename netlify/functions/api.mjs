@@ -5,6 +5,7 @@
 //   PUT  /api/fatias/:id  corpo { v, versao } -> { versao } ou 409 { v, versao } se alguém gravou antes
 // Tudo, menos o login, exige "Authorization: Bearer <token>". Sessão de leitura não pode gravar (403).
 import { bloqueado, criarSessao, db, encerrarSessao, idValido, lerTudo, papelDaSenha, papelDaSessao, registrarFalha } from "../lib/dados.mjs";
+import { validarFatia } from "../lib/validar-inv.mjs";
 
 const json = (dados, status = 200) =>
   new Response(JSON.stringify(dados), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -39,6 +40,10 @@ export default async (req, context) => {
       if (!corpo || !("v" in corpo) || !Number.isInteger(corpo.versao)) return json({ erro: "corpo inválido" }, 400);
       if (id === "cfg" ? typeof corpo.v !== "object" || Array.isArray(corpo.v) : !Array.isArray(corpo.v))
         return json({ erro: "formato inválido" }, 400);
+      if (id === "inv" || id === "invlog") {
+        const problema = validarFatia(id, corpo.v);
+        if (problema) return json({ erro: problema }, 400);
+      }
 
       const client = await db().pool.connect();
       try {
