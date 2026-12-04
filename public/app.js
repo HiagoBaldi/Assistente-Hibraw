@@ -125,13 +125,30 @@ function erroApi(r,padrao){
 }
 const DICA_SENHA='Pelo menos 10 caracteres. Uma frase com palavras é fácil de lembrar e difícil de adivinhar.';
 const campoAuth=(id,rotulo,tipo,auto,extra='')=>`<label class="fld"><span>${rotulo}</span><input id="${id}" name="${id}" type="${tipo}" autocomplete="${auto}" required ${extra}></label>`;
-// Tela de entrada/cadastro: um cartão no meio da página, no visual do Hibraw.
+// Painel ilustrado das telas de entrada: o traço do logo subindo, com recados do dia a dia presos nos pontos.
+const ARTE_AUTH=`<aside class="auth-arte" aria-hidden="true">
+  <svg class="arte-graf" viewBox="0 0 520 420" preserveAspectRatio="xMidYMid meet">
+    <defs><linearGradient id="arte-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cd6f2" stop-opacity=".32"/><stop offset="1" stop-color="#7cd6f2" stop-opacity="0"/></linearGradient>
+    <linearGradient id="arte-linha" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#7cd6f2"/><stop offset="1" stop-color="#ffffff"/></linearGradient></defs>
+    <g class="arte-grade">${[90,170,250,330].map(y=>`<line x1="40" x2="500" y1="${y}" y2="${y}"/>`).join('')}</g>
+    <path class="arte-eixo" d="M40 24 V392 H500"/>
+    <path class="arte-area" d="M70 330 L150 362 L230 262 L310 300 L390 180 L470 70 L470 392 L70 392 Z"/>
+    <polyline class="arte-traco" pathLength="1" points="70,330 150,362 230,262 310,300 390,180 470,70"/>
+    <g class="arte-pontos">${[[70,330],[150,362],[230,262],[310,300],[390,180]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="7"/>`).join('')}<circle class="arte-ponta" cx="470" cy="70" r="12"/></g>
+  </svg>
+  <div class="arte-recado arte-zap"><span class="zap-eu">gastei 42,90 no mercado</span><span class="zap-hb"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Lançado em Alimentação</span></div>
+  <div class="arte-recado arte-pago"><i class="arte-ic ok"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i><span><b>Aluguel</b>pago no dia 5</span></div>
+  <div class="arte-recado arte-fatura"><i class="arte-ic aviso"><svg viewBox="0 0 24 24"><path d="M3 6h18v12H3z M3 10h18"/></svg></i><span><b>Fatura do cartão</b>vence em 3 dias</span></div>
+  <div class="arte-recado arte-meta"><span><b>Reserva de emergência</b>R$ 6.800 de R$ 10.000</span><span class="meta-trilho"><span></span></span></div>
+  <div class="arte-texto"><p class="arte-tit">Contas, cartões e metas no mesmo lugar.</p><p>Mande um gasto pelo WhatsApp e ele aparece aqui, já na categoria certa.</p></div>
+</aside>`;
+// Tela de entrada/cadastro: o painel ilustrado ao lado do formulário.
 function telaAuth(titulo,intro,campos,botao,extras=''){
   $('#nav').innerHTML='';$('#usuario').hidden=true;document.body.classList.add('sem-sessao');
   const el=$('#status');el.className='status';el.hidden=false;el.textContent='Desconectado';
-  $('#main').innerHTML=`<section class="card auth" aria-labelledby="auth-tit"><h2 id="auth-tit">${titulo}</h2>${intro?`<p class="muted">${intro}</p>`:''}
+  $('#main').innerHTML=`<div class="auth-palco">${ARTE_AUTH}<section class="card auth" aria-labelledby="auth-tit"><h2 id="auth-tit">${titulo}</h2>${intro?`<p class="muted">${intro}</p>`:''}
   <form id="auth-form" class="auth-form" novalidate>${campos}<p class="err" id="auth-err" role="alert" aria-live="assertive"></p>
-  <div class="auth-acoes"><button type="submit" class="btn pri">${botao}</button>${extras}</div></form></section>`;
+  <div class="auth-acoes"><button type="submit" class="btn pri">${botao}</button>${extras}</div></form></section></div>`;
 }
 // Espera o envio do formulário. enviar() devolve um texto (erro, o formulário continua) ou o resultado final.
 // Botões com data-ir terminam a tela e devolvem {ir: valor}.
