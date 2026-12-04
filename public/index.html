@@ -315,6 +315,67 @@ ul.rows{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 .inv-ligados{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:13px}
 .inv-ligados a{color:var(--accent)}
 .inv-anexos a{overflow-wrap:anywhere}
+/* Patrimônio como balanço: o que você tem (azuis do logo) contra o que você deve (vermelho listrado), na mesma escala */
+:root{--pa1:#7cd6f2;--pa2:#4f9be8;--pa3:#3d74e0;--pa4:#2c56b5;--pa5:#1f3b8c;--pd:var(--neg)}
+:root[data-theme="dark"]{--pa4:#5b7fd6;--pa5:#8fa6ec}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--pa4:#5b7fd6;--pa5:#8fa6ec}}
+.pat-balanco{display:flex;flex-direction:column;gap:18px}
+.pat-frase{font:700 clamp(24px,3.4vw,38px)/1.12 var(--f-display);letter-spacing:-.01em;margin:0;max-width:22ch;text-wrap:balance}
+.pat-frase b{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pat-frase .tem{color:var(--pa3)} .pat-frase .deve{color:var(--neg)}
+:root[data-theme="dark"] .pat-frase .tem{color:var(--pa1)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .pat-frase .tem{color:var(--pa1)}}
+.pat-barras{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 14px;align-items:center}
+.pat-barras>span{font-size:13px;font-weight:600;color:var(--muted)}
+.pat-trilho{height:34px;border-radius:6px;background:var(--soft);overflow:hidden}
+.pat-trilho>div{display:flex;height:100%;gap:2px;min-width:2px}
+.pat-trilho i{display:block;height:100%;background:var(--cor);min-width:3px}
+.pat-trilho.deve i{background:repeating-linear-gradient(135deg,var(--cor) 0 7px,color-mix(in srgb,var(--cor) 72%,var(--surface)) 7px 11px)}
+.pat-liq{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:0;font-size:14px;color:var(--muted)}
+.pat-liq b{font:700 20px var(--f-display);font-variant-numeric:tabular-nums;color:var(--ink)}
+.pat-liq b.neg{color:var(--neg)}
+.pat-legenda{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px 24px;list-style:none;margin:0;padding:0}
+.pat-legenda li{display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
+.pat-legenda li>i{width:12px;height:12px;border-radius:3px;background:var(--cor)}
+.pat-legenda li.deve>i{background:repeating-linear-gradient(135deg,var(--cor) 0 3px,transparent 3px 5px);outline:1px solid var(--cor);outline-offset:-1px}
+.pat-legenda b{font-variant-numeric:tabular-nums;font-weight:600}
+.pat-legenda li.deve b{color:var(--neg)}
+.pat-mes{margin:0;font-size:14px}
+.pat-barra-ferr{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.pat-barra-ferr input{flex:1 1 220px;min-width:0}
+.pat-barra-ferr select{flex:0 1 auto;width:auto}
+.pat-balanco details{font-size:13px;color:var(--muted)}
+.pat-balanco summary{cursor:pointer;width:max-content}
+/* livro de itens: uma linha por contrato ou aplicação, com a régua de parcelas */
+.pat-livro{list-style:none;margin:0;padding:0}
+.pat-livro>li+li{border-top:1px solid var(--line)}
+.pat-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;width:100%;padding:16px 4px;background:none;border:0;color:var(--ink);font:inherit;text-align:left;cursor:pointer;border-radius:8px}
+.pat-item:hover .pat-nome b{text-decoration:underline;text-underline-offset:3px}
+.pat-item:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.pat-nome{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pat-nome b{font:700 17px var(--f-display);overflow-wrap:anywhere}
+.pat-nome small,.pat-valor small,.pat-rodape{font-size:12.5px;color:var(--muted)}
+.pat-valor{display:flex;flex-direction:column;align-items:flex-end;gap:2px;text-align:right}
+.pat-valor b{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pat-regua,.pat-rodape{grid-column:1/-1}
+.pat-rodape{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+/* a régua: cada traço é uma parcela; com muitas parcelas vira faixa contínua */
+.pat-regua{position:relative;height:10px;border-radius:3px;background:var(--soft);overflow:hidden}
+.pat-regua>i{position:absolute;inset:0 auto 0 0;width:var(--pago);background:linear-gradient(90deg,var(--pa1),var(--pa3))}
+.pat-regua.cons>i{background:linear-gradient(90deg,var(--pa3),var(--pa5))}
+.pat-regua.tracos::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent calc(100% - 2px),var(--surface) 0) 0 0/calc(100% / var(--n)) 100%}
+.pat-regua.g{height:16px;border-radius:4px}
+.des-cat.pat-aloc{grid-template-columns:1fr auto}
+.des-cat.pat-aloc i{grid-column:1/-1;height:8px;border-radius:3px}
+.pat-aloc small{color:var(--muted);font-size:13px;margin-left:4px;font-variant-numeric:tabular-nums}
+.pat-aloc b{font-variant-numeric:tabular-nums}
+.pat-topo{display:flex;flex-direction:column;gap:14px}
+.pat-topo-num{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.pat-topo-num b{font:700 clamp(26px,3.6vw,40px)/1.05 var(--f-display);font-variant-numeric:tabular-nums}
+.pat-topo-num span{font-size:14px;color:var(--muted)}
+.pat-ficha{display:flex;flex-wrap:wrap;gap:4px 22px;margin:0;font-size:13px}
+.pat-ficha div{display:flex;gap:6px} .pat-ficha dt{color:var(--muted)} .pat-ficha dd{margin:0}
+@media (max-width:560px){.pat-barras{grid-template-columns:minmax(0,1fr)}.pat-barras>span{margin-bottom:-6px}.pat-trilho{height:26px}}
 .tab-cat{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
 .tab-cat .cat-ico{width:26px;height:26px}
 @media (max-width:760px){.fat-topo{grid-template-columns:1fr}}
