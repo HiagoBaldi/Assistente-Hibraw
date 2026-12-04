@@ -1,7 +1,7 @@
 // Entende uma mensagem em português (com o Claude, pelo AI Gateway do Netlify),
 // grava no banco do Hibraw e devolve o texto de confirmação para o WhatsApp.
 import Anthropic from "@anthropic-ai/sdk";
-import { comFatias, db, uid } from "./dados.mjs";
+import { dadosDo, uid } from "./dados.mjs";
 
 /* ---------- datas e valores (mesmas regras da página) ---------- */
 const p2 = (n) => String(n).padStart(2, "0");
@@ -163,12 +163,8 @@ const eventoNoDia = (e, d) =>
   e.data === d || (!!e.freq && e.data < d && (!e.ate || e.ate >= d) &&
     (e.freq === "semanal" ? dt(e.data).getDay() === dt(d).getDay() : dt(e.data).getDate() === dt(d).getDate()));
 
-async function responderAtalho(a, hoje) {
-  const fatias = async (ids) => {
-    const o = {};
-    for (const l of await db().sql`SELECT id, v FROM fatias WHERE id = ANY(${ids})`) o[l.id] = l.v;
-    return o;
-  };
+async function responderAtalho(a, hoje, usuarioId) {
+  const fatias = (ids) => dadosDo(usuarioId).lerFatias(ids);
   switch (a.resposta) {
     case "ajuda": return AJUDA;
     case "texto": return String(a.texto || "").trim() || AJUDA;
@@ -195,25 +191,26 @@ async function responderAtalho(a, hoje) {
       return `💸 A pagar (até 7 dias): ${brl(l.reduce((s, t) => s + t.valor, 0))}\n` +
         l.map((t) => `• ${t.data < hoje ? "⚠️ " : ""}${fmtDia(t.data)} ${t.desc} · ${brl(t.valor)}`).join("\n");
     }
-    default: return aplicarAcoes([{ tipo: "resumo" }], hoje);
+    default: return aplicarAcoes([{ tipo: "resumo" }], hoje, usuarioId);
   }
 }
 
-export async function processarMensagem(texto) {
+// usuarioId: dono do número de WhatsApp. Tudo é lido e gravado só nos dados dele.
+export async function processarMensagem(texto, usuarioId) {
+  if (!usuarioId) throw new Error("processarMensagem: usuário obrigatório");
   const hoje = hojeBR();
-  const ctx = {};
-  for (const l of await db().sql`SELECT id, v FROM fatias WHERE id IN ('cats', 'contas', 'cfg')`) ctx[l.id] = l.v;
+  const ctx = await dadosDo(usuarioId).lerFatias(["cats", "contas", "cfg"]);
   const rapido = acharAtalho(texto, ctx.cfg?.atalhos);
-  if (rapido) return responderAtalho(rapido, hoje);
+  if (rapido) return responderAtalho(rapido, hoje, usuarioId);
   // Contexto para o modelo (sem travar nada enquanto ele pensa).
   const acoes = await interpretar(texto, hoje, ctx.cats || [], ctx.contas || []);
   if (!acoes.length) return "Não entendi. Mande \"ajuda\" para ver exemplos.";
-  return aplicarAcoes(acoes, hoje);
+  return aplicarAcoes(acoes, hoje, usuarioId);
 }
 
 // Grava as ações já interpretadas e monta a resposta. Separado da IA para poder ser testado sozinho.
-export async function aplicarAcoes(acoes, hoje = hojeBR()) {
-  return comFatias(["cats", "contas", "tarefas", "eventos"], async (ds, mudou, extra) => {
+export async function aplicarAcoes(acoes, hoje = hojeBR(), usuarioId) {
+  return dadosDo(usuarioId).comFatias(["cats", "contas", "tarefas", "eventos"], async (ds, mudou, extra) => {
     const linhas = [];
     for (const a of acoes) {
       if (a.tipo === "gasto" || a.tipo === "receita") {

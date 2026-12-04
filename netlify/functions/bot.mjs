@@ -6,6 +6,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { db } from "../lib/dados.mjs";
 import { processarMensagem } from "../lib/assistente.mjs";
 import { numeroPermitido } from "../lib/numeros.mjs";
+import { usuarioDoWhatsapp } from "../lib/auth.mjs";
 
 const json = (d, status = 200) => new Response(JSON.stringify(d), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const sha = (s) => createHash("sha256").update(String(s)).digest();
@@ -21,14 +22,15 @@ export default async (req) => {
   const id = typeof corpo?.id === "string" ? corpo.id.slice(0, 120) : "";
   const texto = typeof corpo?.texto === "string" ? corpo.texto.slice(0, 2000) : "";
   if (!id || !texto.trim()) return json({ erro: "corpo inválido" }, 400);
-  if (!numeroPermitido(corpo.de)) return json({ erro: "número não autorizado" }, 403);
+  const usuarioId = await usuarioDoWhatsapp(corpo.de, numeroPermitido);
+  if (!usuarioId) return json({ erro: "número não autorizado" }, 403);
 
   // Ignora a mesma mensagem repetida (o bot pode reenviar se a conexão cair).
   const nova = await db().sql`INSERT INTO mensagens_whatsapp (id) VALUES (${"bl:" + id}) ON CONFLICT (id) DO NOTHING RETURNING id`;
   if (!nova.length) return json({ repetida: true });
 
   try {
-    return json({ resposta: await processarMensagem(texto) });
+    return json({ resposta: await processarMensagem(texto, usuarioId) });
   } catch (e) {
     console.error("bot: erro ao processar", e);
     try { await db().sql`DELETE FROM mensagens_whatsapp WHERE id = ${"bl:" + id}`; } catch {}

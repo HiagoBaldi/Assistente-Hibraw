@@ -3,11 +3,13 @@
 //   POST /whatsapp  mensagens recebidas: confere a assinatura, aceita só os números autorizados,
 //                   registra no Hibraw e responde no WhatsApp.
 // Variáveis de ambiente: WHATSAPP_VERIFY_TOKEN, WHATSAPP_APP_SECRET, WHATSAPP_TOKEN,
-// WHATSAPP_PHONE_ID, WHATSAPP_NUMEROS (seus números, separados por vírgula, ex. 5511999998888).
+// WHATSAPP_PHONE_ID, WHATSAPP_NUMEROS (opcional: números do admin inicial, ex. 5511999998888).
+// Cada usuário liga o próprio número em "Minha conta"; a mensagem vai só para os dados dele.
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { db } from "../lib/dados.mjs";
 import { processarMensagem } from "../lib/assistente.mjs";
 import { numeroPermitido } from "../lib/numeros.mjs";
+import { usuarioDoWhatsapp } from "../lib/auth.mjs";
 
 function assinaturaOk(corpo, cabecalho) {
   const segredo = process.env.WHATSAPP_APP_SECRET;
@@ -34,8 +36,9 @@ async function enviar(para, texto, phoneIdMeta) {
 
 async function tratar(m, phoneIdMeta) {
   const final = String(m.from || "").slice(-4); // só os 4 últimos dígitos no registro
-  if (!numeroPermitido(m.from)) {
-    console.warn(`whatsapp: número final ${final} não está em WHATSAPP_NUMEROS, mensagem ignorada`);
+  const usuarioId = await usuarioDoWhatsapp(m.from, numeroPermitido);
+  if (!usuarioId) {
+    console.warn(`whatsapp: número final ${final} não está ligado a nenhuma conta, mensagem ignorada`);
     return null;
   }
   console.log(`whatsapp: mensagem recebida do número final ${final} (tipo ${m.type})`);
@@ -48,7 +51,7 @@ async function tratar(m, phoneIdMeta) {
     resposta = "Por enquanto eu só entendo mensagens de texto. Mande \"ajuda\" para ver exemplos.";
   } else {
     try {
-      resposta = await processarMensagem(m.text.body);
+      resposta = await processarMensagem(m.text.body, usuarioId);
     } catch (e) {
       console.error("whatsapp: erro ao processar", e);
       // Libera a mensagem: se a Meta reenviar, ela é processada de novo em vez de ser descartada como repetida.
