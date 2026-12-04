@@ -2,7 +2,8 @@
 # Use -Celular para cadastrar só o número do WhatsApp, sem mexer na senha.
 # Use -Leitura para cadastrar a senha só de leitura (para quem só vai olhar, ex.: seu chefe).
 # Use -Bot para criar a chave que liga o bot do WhatsApp (Baileys) ao Hibraw.
-param([switch]$Celular, [switch]$Leitura, [switch]$Bot)
+# Use -Meta para cadastrar as chaves da API oficial do WhatsApp (token, Phone number ID e App secret).
+param([switch]$Celular, [switch]$Leitura, [switch]$Bot, [switch]$Meta)
 # A senha é digitada aqui, escondida, e vai direto para o Netlify como variável secreta.
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -27,6 +28,25 @@ function Set-Variavel([string]$nome, [string]$valor) {
   netlify env:set $nome $valor --secret --context @contextos --force | Out-Null
   if ($LASTEXITCODE -ne 0) { throw "Não consegui gravar $nome no Netlify." }
   Write-Host "  $nome gravada." -ForegroundColor Green
+}
+
+if ($Meta) {
+  Write-Host ''
+  Write-Host '=== Chaves do WhatsApp (Meta) ===' -ForegroundColor Cyan
+  Write-Host 'Cole cada valor e aperte Enter. O token e o App secret não aparecem enquanto você cola (é normal).'
+  Write-Host 'Para pular um item e manter o que já está no Netlify, só aperte Enter.'
+  $token = (Read-Secreto 'Access token (WhatsApp > Configuração da API)').Trim()
+  if ($token) { Set-Variavel 'WHATSAPP_TOKEN' $token }
+  $phone = ((Read-Host 'Phone number ID (número logo abaixo do número de teste)') -replace '\D', '')
+  if ($phone) { Set-Variavel 'WHATSAPP_PHONE_ID' $phone }
+  $segredo = (Read-Secreto 'App secret (Configurações do app > Básico)').Trim()
+  if ($segredo) { Set-Variavel 'WHATSAPP_APP_SECRET' $segredo }
+  $token = $null; $segredo = $null
+  Write-Host ''
+  Write-Host 'Chaves gravadas. Elas passam a valer na próxima publicação (não publiquei agora).' -ForegroundColor Green
+  $arq = Join-Path $PSScriptRoot 'verify-token.txt'
+  if (Test-Path $arq) { Write-Host "Verify token para o webhook da Meta: está no arquivo verify-token.txt." }
+  exit
 }
 
 if ($Bot) {

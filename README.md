@@ -17,7 +17,8 @@ Painel pessoal de finanças, agenda e tarefas, com lançamentos pelo WhatsApp.
 | `recebi 3500 de salário` | Receita recebida |
 | `tarefa: mandar documentos ao contador até sexta, urgente` | Tarefa com prazo e prioridade |
 | `reunião com João amanhã às 15h` | Compromisso na agenda |
-| `novo cartão Nubank, vence dia 5` | Cartão de crédito cadastrado |
+| `novo cartão Nubank, fecha dia 28, vence dia 5, limite 5000` | Cartão de crédito cadastrado com fechamento e limite |
+| `gastei 80 no Nubank` | Compra no cartão: fica na fatura e só conta como paga quando a fatura for paga no painel |
 | `quanto gastei este mês?` | Resumo do mês |
 | `ajuda` | Lista de exemplos |
 

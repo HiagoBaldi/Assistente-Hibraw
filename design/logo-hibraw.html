@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HIBRAW - Opções de logo</title>
+<style>
+  :root{
+    --bg:#f4f6fa; --card:#ffffff; --ink:#1f2a3c; --muted:#5b6472;
+    --blue:#3d74e0; --light:#7cd6f2; --navy:#1f3b8c; --line:#e2e7ef;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#0f1420; --card:#171e2e; --ink:#e8edf7; --muted:#9aa4b8; --line:#26304a;
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#0f1420; --card:#171e2e; --ink:#e8edf7; --muted:#9aa4b8; --line:#26304a;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI",Arial,Helvetica,sans-serif;}
+  header{padding:32px 16px 8px;max-width:1100px;margin:0 auto}
+  h1{font-size:22px;margin:0 0 6px}
+  header p{margin:0;color:var(--muted);font-size:15px;line-height:1.5}
+  main{max-width:1100px;margin:0 auto;padding:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:16px}
+  .tag{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--blue);font-weight:700}
+  .lockup{display:flex;align-items:center;gap:14px;padding:18px 6px;border-bottom:1px solid var(--line)}
+  .lockup svg{width:64px;height:64px;flex:0 0 64px}
+  .name{font-size:30px;font-weight:800;color:var(--blue);letter-spacing:.02em;line-height:1}
+  .slogan{font-size:13px;color:var(--muted);margin-top:6px}
+  .tile{display:flex;gap:14px;align-items:center}
+  .app{width:72px;height:72px;border-radius:18px;display:grid;place-items:center;background:linear-gradient(135deg,#7cd6f2,#3d74e0 60%,#1f3b8c);box-shadow:0 6px 16px rgba(61,116,224,.25);flex:0 0 72px}
+  .app svg{width:44px;height:44px}
+  .app.light{background:#fff;border:1px solid var(--line);box-shadow:none}
+  .desc{font-size:14px;line-height:1.5;color:var(--muted);margin:0}
+  .desc b{color:var(--ink)}
+  .slogans{max-width:1100px;margin:8px auto 0;padding:0 16px 40px}
+  .slogans h2{font-size:17px;margin:0 0 10px}
+  .chips{display:flex;flex-wrap:wrap;gap:10px}
+  .chip{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:10px 16px;font-size:14px}
+  .chip small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+  @media (max-width:420px){ main{padding:12px} .card{padding:18px} .name{font-size:26px} }
+</style>
+</head>
+<body>
+
+<!-- Gradientes compartilhados -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="gBlue" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7cd6f2"/>
+      <stop offset="1" stop-color="#3d74e0"/>
+    </linearGradient>
+    <linearGradient id="gDark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3d74e0"/>
+      <stop offset="1" stop-color="#1f3b8c"/>
+    </linearGradient>
+    <linearGradient id="gLight" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#bff0ff"/>
+      <stop offset="1" stop-color="#7cd6f2"/>
+    </linearGradient>
+  </defs>
+</svg>
+
+<header>
+  <h1>HIBRAW: 6 opções de logo</h1>
+  <p>HI de Hiago, BRA de Brenda, W de Work. Cada opção mantém a identidade azul do logotipo atual. Escolha uma e eu ajusto cores, fontes e proporções.</p>
+</header>
+
+<main>
+
+  <!-- 1. Cubo tripartido -->
+  <section class="card">
+    <span class="tag">Opção 1: Cubo tripartido</span>
+    <div class="lockup">
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        <polygon points="100,30 160.6,65 100,100 39.4,65" fill="url(#gLight)"/>
+        <polygon points="39.4,65 100,100 100,170 39.4,135" fill="url(#gBlue)"/>
+        <polygon points="100,100 160.6,65 160.6,135 100,170" fill="url(#gDark)"/>
+      </svg>
+      <div>
+        <div class="name">HIBRAW</div>
+        <div class="slogan">Organização que transforma.</div>
+      </div>
+    </div>
+    <p class="desc"><b>Conceito:</b> seu cubo atual, dividido em três faces de tons diferentes: uma para cada letra-chave do projeto. Mantém a continuidade visual com a marca que já existe.</p>
+  </section>
+
+  <!-- 2. Monograma HBW -->
+  <section class="card">
+    <span class="tag">Opção 2: Monograma HBW</span>
+    <div class="lockup">
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        <rect x="10" y="10" width="180" height="180" rx="40" fill="url(#gDark)"/>
+        <text x="100" y="128" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="56" fill="#ffffff" letter-spacing="2">HBW</text>
+        <rect x="52" y="148" width="96" height="6" rx="3" fill="#7cd6f2"/>
+      </svg>
+      <div>
+        <div class="name">HIBRAW</div>
+        <div class="slogan">Organização que transforma.</div>
+      </div>
+    </div>
+    <p class="desc"><b>Conceito:</b> monograma em bloco sólido, com as três iniciais em destaque e uma barra clara embaixo. Funciona muito bem como ícone de app e em tamanhos pequenos.</p>
+  </section>
+
+  <!-- 3. Crescimento em W -->
+  <section class="card">
+    <span class="tag">Opção 3: Crescimento em W</span>
+    <div class="lockup">
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        <polyline points="26,58 68,140 100,84 132,140 174,58" fill="none" stroke="url(#gBlue)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="174" cy="58" r="8" fill="#3d74e0"/>
+      </svg>
+      <div>
+        <div class="name">HIBRAW</div>
+        <div class="slogan">Organização que transforma.</div>
+      </div>
+    </div>
+    <p class="desc"><b>Conceito:</b> o W desenhado como uma linha de gráfico que sobe. Une "W de Work" com a ideia de finanças crescendo. É a opção mais direta e mais fácil de ler.</p>
+  </section>
+
+  <!-- 4. Trio conectado -->
+  <section class="card">
+    <span class="tag">Opção 4: Trio conectado</span>
+    <div class="lockup">
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        <g stroke="#7cd6f2" stroke-width="6" stroke-linecap="round">
+          <line x1="100" y1="40" x2="45" y2="140"/>
+          <line x1="45" y1="140" x2="155" y2="140"/>
+          <line x1="155" y1="140" x2="100" y2="40"/>
+        </g>
+        <circle cx="100" cy="40" r="30" fill="#7cd6f2"/>
+        <circle cx="45" cy="140" r="30" fill="#3d74e0"/>
+        <circle cx="155" cy="140" r="30" fill="#1f3b8c"/>
+        <g font-family="Arial, sans-serif" font-weight="800" font-size="30" fill="#ffffff" text-anchor="middle">
+          <text x="100" y="40" dy=".35em">H</text>
+          <text x="45" y="140" dy=".35em">B</text>
+          <text x="155" y="140" dy=".35em">W</text>
+        </g>
+      </svg>
+      <div>
+        <div class="name">HIBRAW</div>
+        <div class="slogan">Organização que transforma.</div>
+      </div>
+    </div>
+    <p class="desc"><b>Conceito:</b> três pessoas, três letras, uma rede. A ideia de que o app conecta as pessoas e o trabalho em equipe nas finanças.</p>
+  </section>
+
+  <!-- 5. Escudo W -->
+  <section class="card">
+    <span class="tag">Opção 5: Escudo com W</span>
+    <div class="lockup">
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        <path d="M100 22 L168 46 V98 C168 142 137 172 100 186 C63 172 32 142 32 98 V46 Z" fill="url(#gBlue)"/>
+        <polyline points="62,80 80,135 100,100 120,135 138,80" fill="none" stroke="#ffffff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div>
+        <div class="name">HIBRAW</div>
+        <div class="slogan">Organização que transforma.</div>
+      </div>
+    </div>
+    <p class="desc"><b>Conceito:</b> escudo para transmitir segurança e confiança, que é o que o cliente de finanças procura. O W dentro do escudo carrega a proteção do trabalho.</p>
+  </section>
+
+  <!-- 6. Moeda em órbita -->
+  <section class="card">
+    <span class="tag">Opção 6: Moeda em órbita</span>
+    <div class="lockup">
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        <circle cx="100" cy="100" r="60" fill="url(#gDark)"/>
+        <ellipse cx="100" cy="100" rx="88" ry="32" transform="rotate(-25 100 100)" fill="none" stroke="#7cd6f2" stroke-width="7"/>
+        <circle cx="179.75" cy="62.8" r="10" fill="#ffffff"/>
+        <text x="100" y="100" dy=".35em" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="40" fill="#ffffff">HB</text>
+      </svg>
+      <div>
+        <div class="name">HIBRAW</div>
+        <div class="slogan">Organização que transforma.</div>
+      </div>
+    </div>
+    <p class="desc"><b>Conceito:</b> uma moeda com órbita em movimento, sugerindo dinheiro circulando e crescendo. Visual dinâmico, mais ligado ao universo financeiro.</p>
+  </section>
+
+</main>
+
+<section class="slogans">
+  <h2>Alternativas de slogan</h2>
+  <div class="chips">
+    <div class="chip">Organização que transforma.<small>Atual</small></div>
+    <div class="chip">Seu dinheiro, em ordem.<small>Direto e prático</small></div>
+    <div class="chip">Juntos, o dinheiro trabalha.<small>Reforça o "Work" e o casal</small></div>
+    <div class="chip">Planeje hoje, transforme amanhã.<small>Foco em objetivos</small></div>
+    <div class="chip">Finanças a dois, sem complicação.<small>Foco em Hiago e Brenda</small></div>
+  </div>
+</section>
+
+</body>
+</html>

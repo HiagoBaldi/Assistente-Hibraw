@@ -27,15 +27,18 @@ async function enviar(para, texto, phoneIdMeta) {
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
     body: JSON.stringify({ messaging_product: "whatsapp", to: para, type: "text", text: { body: texto.slice(0, 4000) } }),
   });
-  if (!r.ok) console.error("whatsapp: falha ao enviar", r.status, await r.text());
+  if (!r.ok) console.error("whatsapp: falha ao enviar (se for 401/190, o token venceu)", r.status, await r.text());
+  else console.log("whatsapp: resposta enviada");
   return r.ok;
 }
 
 async function tratar(m, phoneIdMeta) {
+  const final = String(m.from || "").slice(-4); // só os 4 últimos dígitos no registro
   if (!numeroPermitido(m.from)) {
-    console.warn("whatsapp: mensagem de número não autorizado ignorada");
+    console.warn(`whatsapp: número final ${final} não está em WHATSAPP_NUMEROS, mensagem ignorada`);
     return null;
   }
+  console.log(`whatsapp: mensagem recebida do número final ${final} (tipo ${m.type})`);
   // Ignora reenvios da mesma mensagem.
   const nova = await db().sql`INSERT INTO mensagens_whatsapp (id) VALUES (${m.id}) ON CONFLICT (id) DO NOTHING RETURNING id`;
   if (!nova.length) return null;
@@ -48,6 +51,8 @@ async function tratar(m, phoneIdMeta) {
       resposta = await processarMensagem(m.text.body);
     } catch (e) {
       console.error("whatsapp: erro ao processar", e);
+      // Libera a mensagem: se a Meta reenviar, ela é processada de novo em vez de ser descartada como repetida.
+      try { await db().sql`DELETE FROM mensagens_whatsapp WHERE id = ${m.id}`; } catch {}
       resposta = "⚠️ Não consegui registrar agora. Tente de novo em instantes.";
     }
   }
@@ -65,7 +70,11 @@ export default async (req) => {
   if (req.method !== "POST") return new Response("método não permitido", { status: 405 });
 
   const corpo = await req.text();
-  if (!assinaturaOk(corpo, req.headers.get("x-hub-signature-256"))) return new Response("assinatura inválida", { status: 401 });
+  if (!assinaturaOk(corpo, req.headers.get("x-hub-signature-256"))) {
+    // Se aparecer muito: o App secret no Netlify não é o do app da Meta.
+    console.warn("whatsapp: assinatura inválida (confira WHATSAPP_APP_SECRET)", req.headers.get("x-hub-signature-256") ? "" : "- sem cabeçalho de assinatura");
+    return new Response("assinatura inválida", { status: 401 });
+  }
 
   let dados;
   try { dados = JSON.parse(corpo); } catch { return new Response("ok"); }

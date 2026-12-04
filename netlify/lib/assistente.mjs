@@ -60,6 +60,8 @@ const FERRAMENTA = {
             tipo_conta: { type: "string", enum: ["Conta corrente", "Poupança", "Cartão de crédito", "Dinheiro"] },
             saldo_inicial: { type: "number", description: "conta: saldo inicial em reais" },
             dia_vencimento: { type: "integer", description: "cartão: dia do vencimento da fatura" },
+            dia_fechamento: { type: "integer", description: "cartão: dia de fechamento da fatura, se dito" },
+            limite: { type: "number", description: "cartão: limite em reais, se dito" },
             mes: { type: "string", description: "resumo: AAAA-MM" },
             pergunta: { type: "string", description: "nao_entendi: pergunta curta para a pessoa esclarecer" },
           },
@@ -131,7 +133,8 @@ const AJUDA = `Oi! Eu registro tudo no Hibraw para você. Exemplos:
 Atalhos: "resumo" mostra o mês na hora, "ajuda" mostra esta lista.`;
 
 function resumoDoMes(tx, mes) {
-  const l = tx.filter((t) => t.data.startsWith(mes));
+  // Transferências entre contas não são entrada nem saída de dinheiro (igual ao painel).
+  const l = tx.filter((t) => !t.transf && t.data.startsWith(mes));
   const som = (f) => l.filter(f).reduce((a, t) => a + t.valor, 0);
   const rec = som((t) => t.tipo === "rec" && t.pago), pago = som((t) => t.tipo === "desp" && t.pago);
   const aPagar = som((t) => t.tipo === "desp" && !t.pago), aReceber = som((t) => t.tipo === "rec" && !t.pago);
@@ -218,9 +221,11 @@ export async function aplicarAcoes(acoes, hoje = hojeBR()) {
         const valor = centavos(a.valor);
         if (!(valor > 0)) { linhas.push(`❓ Qual o valor de "${a.descricao || a.tipo}"?`); continue; }
         const data = dataValida(a.data) ? a.data : hoje;
-        const pago = typeof a.pago === "boolean" ? a.pago : data <= hoje;
         const cat = acharNome(ds.cats.filter((c) => c.tipo === tipo), a.categoria) || acharNome(ds.cats, a.categoria);
         const conta = acharNome(ds.contas, a.conta);
+        // Compra no cartão de crédito fica a pagar até a fatura ser paga (igual ao painel).
+        const noCartao = tipo === "desp" && conta && conta.tipo === "Cartão de crédito";
+        const pago = noCartao ? false : typeof a.pago === "boolean" ? a.pago : data <= hoje;
         const n = Math.min(48, Math.max(1, parseInt(a.parcelas) || 1));
         const desc = String(a.descricao || (tipo === "desp" ? "Gasto" : "Receita")).slice(0, 80);
         const dia = dt(data).getDate();
@@ -233,7 +238,7 @@ export async function aplicarAcoes(acoes, hoje = hojeBR()) {
         }
         let l = `✅ ${tipo === "desp" ? "Gasto" : "Receita"}: ${desc} · ${n > 1 ? `${n}x de ${brl(valor)}` : brl(valor)} · ${cat ? cat.nome : "Sem categoria"}`;
         if (conta) l += ` · ${conta.nome}`;
-        l += ` · ${fmtDia(data)} · ${pago ? (tipo === "desp" ? "pago" : "recebido") : "pendente"}`;
+        l += ` · ${fmtDia(data)} · ${noCartao ? "na fatura do cartão" : pago ? (tipo === "desp" ? "pago" : "recebido") : "pendente"}`;
         if (a.conta && !conta) l += `\n   (não achei a conta "${a.conta}", lancei sem conta)`;
         linhas.push(l);
       } else if (a.tipo === "tarefa") {
@@ -256,15 +261,19 @@ export async function aplicarAcoes(acoes, hoje = hojeBR()) {
         if (ds.contas.some((c) => norm(c.nome) === norm(nome))) { linhas.push(`ℹ️ "${nome}" já está cadastrado.`); continue; }
         const tipoConta = ["Conta corrente", "Poupança", "Cartão de crédito", "Dinheiro"].includes(a.tipo_conta) ? a.tipo_conta : "Conta corrente";
         const venc = Number.isInteger(a.dia_vencimento) && a.dia_vencimento >= 1 && a.dia_vencimento <= 31 ? String(a.dia_vencimento) : "";
-        ds.contas.push({ id: uid(), nome, tipo: tipoConta, saldo: centavos(a.saldo_inicial) || 0, venc });
+        const fecha = Number.isInteger(a.dia_fechamento) && a.dia_fechamento >= 1 && a.dia_fechamento <= 31 && String(a.dia_fechamento) !== venc ? String(a.dia_fechamento) : "";
+        const limite = tipoConta === "Cartão de crédito" ? centavos(a.limite) || 0 : 0;
+        ds.contas.push({ id: uid(), nome, tipo: tipoConta, saldo: centavos(a.saldo_inicial) || 0, venc, ...(tipoConta === "Cartão de crédito" ? { fecha, limite } : {}) });
         mudou.add("contas");
-        linhas.push(`💳 ${tipoConta === "Cartão de crédito" ? "Cartão" : "Conta"} cadastrado: ${nome}${venc ? ` · vence dia ${venc}` : ""}`);
+        linhas.push(`💳 ${tipoConta === "Cartão de crédito" ? "Cartão" : "Conta"} cadastrado: ${nome}${fecha ? ` · fecha dia ${fecha}` : ""}${venc ? ` · vence dia ${venc}` : ""}${limite ? ` · limite ${brl(limite)}` : ""}`);
       } else if (a.tipo === "resumo") {
         const mes = /^\d{4}-\d{2}$/.test(a.mes || "") ? a.mes : hoje.slice(0, 7);
         const r = resumoDoMes(await extra("tx-" + mes), mes);
         const porCat = {};
         r.l.filter((t) => t.tipo === "desp").forEach((t) => {
-          const k = (ds.cats.find((c) => c.id === t.catId) || {}).nome || "Sem categoria";
+          // Subcategoria soma na categoria principal (igual ao painel).
+          const c = ds.cats.find((x) => x.id === t.catId), raiz = c && c.pai ? ds.cats.find((x) => x.id === c.pai) || c : c;
+          const k = (raiz || {}).nome || "Sem categoria";
           porCat[k] = (porCat[k] || 0) + t.valor;
         });
         const top = Object.entries(porCat).sort((x, y) => y[1] - x[1]).slice(0, 3);
