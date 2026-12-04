@@ -4,7 +4,8 @@
   "type": "module",
   "description": "Hibraw: painel pessoal de finanças, agenda e tarefas, com lançamentos pelo WhatsApp",
   "scripts": {
-    "test": "node --test tests/"
+    "test": "node --test tests/",
+    "semear": "node scripts/semear.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.15.0",
