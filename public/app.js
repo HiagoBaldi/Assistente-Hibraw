@@ -250,8 +250,19 @@ async function telaLink(token){
 const fmtWhats=n=>{const d=String(n||'').replace(/\D/g,'');return d.length>=12?`+${d.slice(0,2)} ${d.slice(2,4)} ${d.slice(4,-4)}-${d.slice(-4)}`:d};
 const CAMPO_WHATS=(id)=>campoAuth(id,'Seu WhatsApp','tel','tel',`inputmode="numeric" placeholder="5511999998888" maxlength="20" aria-describedby="${id}-dica"`)+`<small class="muted" id="${id}-dica">Com DDI (55 no Brasil) e DDD, só números.</small>`;
 async function telaWhatsapp(u){
-  let numero=String(u.whatsapp||''),msg='',passo='numero';
+  // Senha redefinida pelo link do administrador: o código vai para o WhatsApp que a pessoa já tinha confirmado
+  // (o servidor escolhe o número; aqui só aparecem os 4 últimos dígitos). Não dá para trocar de número nessa hora.
+  const reconf=!!u.reconfirmarWhatsapp,final=String(u.whatsappFinal||'').replace(/\D/g,'').slice(-4);
+  let numero=String(u.whatsapp||''),msg='',passo=reconf?'reconfirmar':'numero';
   for(;;){
+    if(passo==='reconfirmar'){
+      telaAuth('Confirme que é você',`Sua senha foi trocada por um link de nova senha. Para proteger suas finanças, o Hibraw manda um código para o WhatsApp que você já tinha confirmado${final?` (final <b>${esc(final)}</b>)`:''}.`,
+        '','Enviar código','<button type="button" class="btn ghost" data-ir="sair">Sair</button>');
+      if(msg)$('#auth-err').textContent=msg;msg='';
+      const r=await esperarAuth(async()=>{const x=await api('POST','whatsapp/codigo',{});return x.ok?{}:erroApi(x)});
+      if(r.ir==='sair')return r;
+      passo='codigo';continue;
+    }
     if(passo==='numero'){
       telaAuth('Confirme seu WhatsApp','Para proteger sua conta, o número do Hibraw manda um código de verificação para o seu WhatsApp. É por esse número também que você vai lançar gastos e receitas pelo WhatsApp.',
         CAMPO_WHATS('wz-num'),'Enviar código','<button type="button" class="btn ghost" data-ir="sair">Sair</button>');
@@ -261,15 +272,16 @@ async function telaWhatsapp(u){
       if(r.ir==='sair')return r;
       passo='codigo';continue;
     }
-    telaAuth('Digite o código',`Mandamos um código de 6 números para <b>${esc(fmtWhats(numero))}</b> no WhatsApp. Ele vale 10 minutos.`,
+    telaAuth('Digite o código',reconf?`Mandamos um código de 6 números para o seu WhatsApp${final?` de final <b>${esc(final)}</b>`:''}. Ele vale 10 minutos.`:`Mandamos um código de 6 números para <b>${esc(fmtWhats(numero))}</b> no WhatsApp. Ele vale 10 minutos.`,
       campoAuth('wz-cod','Código de verificação','text','one-time-code','inputmode="numeric" maxlength="6" spellcheck="false"'),'Confirmar',
-      '<button type="button" class="btn ghost" data-ir="reenviar">Reenviar código</button><button type="button" class="btn ghost" data-ir="numero">Trocar número</button>');
+      '<button type="button" class="btn ghost" data-ir="reenviar">Reenviar código</button>'+(reconf?'<button type="button" class="btn ghost" data-ir="sair">Sair</button>':'<button type="button" class="btn ghost" data-ir="numero">Trocar número</button>'));
     if(msg){$('#auth-err').textContent=msg;if(/enviado/i.test(msg))$('#auth-err').classList.add('ok')}msg='';
     const r=await esperarAuth(async()=>{
       const codigo=$('#wz-cod').value.replace(/\D/g,'');if(codigo.length!==6)return 'O código tem 6 números.';
       const x=await api('POST','whatsapp/confirmar',{codigo});return x.ok?x.json:erroApi(x)});
+    if(r.ir==='sair')return r;
     if(r.ir==='numero'){passo='numero';continue}
-    if(r.ir==='reenviar'){const x=await api('POST','whatsapp/codigo',{numero});msg=x.ok?'Novo código enviado.':erroApi(x);continue}
+    if(r.ir==='reenviar'){const x=await api('POST','whatsapp/codigo',reconf?{}:{numero});msg=x.ok?'Novo código enviado.':erroApi(x);continue}
     return {ok:true,usuario:r.usuario};
   }
 }
@@ -304,7 +316,7 @@ const Store={col:null,modo:'navegador',mapa:{},csrf:'',usuario:null,sessaoCaiu:f
       }
       if(!s.ok){await semConexao();continue}
       this.csrf=s.json.csrf;this.usuario=s.json.usuario;this.exigeWhatsapp=!!s.json.exigeWhatsapp;
-      if(this.exigeWhatsapp&&!this.usuario.whatsappVerificado){ // antes de qualquer dado: confirmar o WhatsApp
+      if(this.usuario.reconfirmarWhatsapp||(this.exigeWhatsapp&&!this.usuario.whatsappVerificado)){ // antes de qualquer dado: confirmar o WhatsApp
         const r=await telaWhatsapp(this.usuario);
         if(r.ir==='sair'){await api('POST','sair',{});this.csrf='';}
         continue;

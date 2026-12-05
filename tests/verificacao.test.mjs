@@ -214,3 +214,92 @@ test("pedidos de código em paralelo: só um passa pela espera de 60 s", async (
   assert.equal(rs.filter((r) => r.status === 200).length, 1);
   assert.equal(recebidas.length, 1, "só uma mensagem para o número");
 });
+
+/* ---------- senha redefinida pelo administrador: só o dono do WhatsApp destrava ---------- */
+async function entrarCom(email, senha) {
+  const r = await api(new Request(ORIGEM + "/api/entrar", { method: "POST", headers: { "content-type": "application/json", origin: ORIGEM }, body: JSON.stringify({ email, senha }) }), { ip: "10.6.6." + (++seq % 200) });
+  const j = await r.json();
+  return { status: r.status, cookie: (r.headers.get("set-cookie") || "").split(";")[0], csrf: j.csrf };
+}
+async function adminRedefine(admin, alvoId, novaSenha) {
+  const l = await pedir("POST", `/api/admin/usuarios/${alvoId}/link`, como(admin));
+  assert.equal(l.status, 200);
+  assert.equal(l.json.tipo, "redefinir");
+  const token = l.json.link.split("#senha=")[1];
+  assert.equal((await pedir("POST", "/api/link/usar", { corpo: { token, senha: novaSenha } })).status, 200);
+}
+
+test("admin redefine a senha e entra: a conta fica travada e o código vai para o WhatsApp do dono", async () => {
+  const admin = await novoUsuario("admin"), vitima = await novoUsuario();
+  assert.equal((await confirmar(admin, "5511970000001")).status, 200);
+  assert.equal((await confirmar(vitima, "5511970000002")).status, 200);
+  await gravarComo(vitima, "tarefas", [{ id: "t1", titulo: "Segredo da vítima", feito: false }]);
+  const [{ email }] = await dados.db().sql`SELECT email FROM usuarios WHERE id = ${vitima.id}`;
+
+  await adminRedefine(admin, vitima.id, "Senha-Escolhida-Pelo-Admin-1");
+  const invasor = await entrarCom(email, "Senha-Escolhida-Pelo-Admin-1");
+  assert.equal(invasor.status, 200, "a senha nova funciona…");
+  const s = await pedir("GET", "/api/sessao", como(invasor));
+  assert.equal(s.json.usuario.reconfirmarWhatsapp, true);
+  assert.equal(s.json.usuario.whatsapp, "", "…mas o número completo do dono não aparece");
+  assert.equal(s.json.usuario.whatsappFinal, "0002");
+  for (const [m, c] of [["GET", "/api/dados"], ["GET", "/api/fatias/tarefas"], ["GET", "/api/admin/usuarios"]])
+    assert.equal((await pedir(m, c, como(invasor))).status, 403, `${m} ${c} travado`);
+  assert.equal((await pedir("PUT", "/api/fatias/tarefas", { ...como(invasor), corpo: { v: [], versao: 1 } })).status, 403);
+
+  // Tentar mandar o código para o próprio celular não adianta: vai para o número do dono.
+  await liberarNovoCodigo(vitima);
+  recebidas.length = 0;
+  assert.equal((await pedir("POST", "/api/whatsapp/codigo", { ...como(invasor), corpo: { numero: "5511970000001" } })).status, 200);
+  assert.equal(recebidas.length, 1);
+  assert.equal(recebidas[0].numero, "5511970000002", "o código foi para o WhatsApp da vítima");
+  assert.equal((await pedir("GET", "/api/dados", como(invasor))).status, 403, "sem o código, continua travado");
+
+  // Só quem tem o celular do dono (o código) destrava.
+  const r = await pedir("POST", "/api/whatsapp/confirmar", { ...como(invasor), corpo: { codigo: codigoRecebido() } });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.usuario.reconfirmarWhatsapp, false);
+  assert.equal(r.json.usuario.whatsapp, "5511970000002", "o número continua o mesmo");
+  assert.equal((await pedir("GET", "/api/dados", como(invasor))).status, 200);
+  const ev = await dados.db().sql`SELECT acao FROM auditoria WHERE ator_id = ${vitima.id} ORDER BY id`;
+  assert.ok(ev.some((e) => e.acao === "whatsapp_reconfirmado"));
+});
+
+test("código pendente para outro número não destrava a reconfirmação", async () => {
+  const admin = await novoUsuario("admin"), vitima = await novoUsuario();
+  await confirmar(admin, "5511970000011"); await confirmar(vitima, "5511970000012");
+  const [{ email }] = await dados.db().sql`SELECT email FROM usuarios WHERE id = ${vitima.id}`;
+  await adminRedefine(admin, vitima.id, "Outra-Senha-Do-Admin-22");
+  const invasor = await entrarCom(email, "Outra-Senha-Do-Admin-22");
+  // Um código "plantado" para o número do invasor (ex.: pedido antes) não serve.
+  const { createHash } = await import("node:crypto");
+  const hash = createHash("sha256").update(`whatsapp:${vitima.id}:123456`).digest("hex");
+  await dados.db().sql`INSERT INTO codigos_whatsapp (usuario_id, numero, hash, expira) VALUES (${vitima.id}, '5511970000011', ${hash}, NOW() + INTERVAL '10 minutes')
+    ON CONFLICT (usuario_id) DO UPDATE SET numero = EXCLUDED.numero, hash = EXCLUDED.hash, expira = EXCLUDED.expira, tentativas = 0`;
+  assert.equal((await pedir("POST", "/api/whatsapp/confirmar", { ...como(invasor), corpo: { codigo: "123456" } })).status, 400);
+  assert.equal((await pedir("GET", "/api/dados", como(invasor))).status, 403);
+});
+
+test("convite (conta sem senha) e conta sem WhatsApp confirmado não ficam travados", async () => {
+  const admin = await novoUsuario("admin");
+  await confirmar(admin, "5511970000021");
+  const semWhats = await novoUsuario();
+  const [{ email }] = await dados.db().sql`SELECT email FROM usuarios WHERE id = ${semWhats.id}`;
+  await adminRedefine(admin, semWhats.id, "Senha-Nova-Sem-Whats-3");
+  const s = await pedir("GET", "/api/sessao", como(await entrarCom(email, "Senha-Nova-Sem-Whats-3")));
+  assert.equal(s.json.usuario.reconfirmarWhatsapp, false, "vai confirmar um número de qualquer jeito");
+});
+
+test("o administrador não recebe o WhatsApp das pessoas", async () => {
+  const admin = await novoUsuario("admin"), outra = await novoUsuario();
+  await confirmar(admin, "5511970000031"); await confirmar(outra, "5511970000032");
+  const l = await pedir("GET", "/api/admin/usuarios", como(admin));
+  assert.equal(l.status, 200);
+  assert.ok(l.json.usuarios.length >= 2);
+  assert.ok(l.json.usuarios.every((u) => !("whatsapp" in u)));
+  assert.ok(!JSON.stringify(l.json).includes("5511970000032"));
+});
+async function gravarComo(u, id, v) {
+  const r = await pedir("PUT", "/api/fatias/" + id, { ...como(u), corpo: { v, versao: 0 } });
+  assert.equal(r.status, 200, "gravação de teste");
+}

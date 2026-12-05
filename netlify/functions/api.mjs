@@ -27,7 +27,7 @@ import {
   adminsAtivos, atualizarNome, auditar, bloqueado, concluirPrimeiroAcesso, cookieApagar, cookieSessao,
   criarSessao, criarTokenSenha, criarUsuario, csrfOk, definirAtivo, definirSenha, encerrarSessao, encerrarSessoesDo,
   gravarAjuste, iguais, lerAjuste, lerAuditoria, liberarTentativa, limparFalhas, listarUsuarios, nomeValido, normEmail, origemOk,
-  precisaPrimeiroAcesso, registrarFalha, reservarTentativa, senhaHashDe, sessaoDe, usarTokenSenha, usuarioPorEmail, usuarioPorId,
+  marcarReconfirmacao, precisaPrimeiroAcesso, registrarFalha, reservarTentativa, senhaHashDe, sessaoDe, usarTokenSenha, usuarioPorEmail, usuarioPorId,
   verTokenSenha,
 } from "../lib/auth.mjs";
 import { conferirFalso, conferirSenha, gerarHash, problemaDaSenha } from "../lib/senhas.mjs";
@@ -48,7 +48,13 @@ async function corpoDe(req) {
 }
 const texto = (v, max = 200) => (typeof v === "string" ? v.slice(0, max) : "");
 const ipDe = (req, context) => context?.ip || req.headers.get("x-nf-client-connection-ip") || "desconhecido";
-const publico = (u) => ({ id: u.id, nome: u.nome, email: u.email, papel: u.papel, whatsapp: u.whatsapp || "", whatsappVerificado: !!u.whatsappVerificado });
+// Com a conta travada para reconfirmação, o número completo não sai (quem redefiniu a senha pode não ser o dono):
+// só os 4 últimos dígitos, para a pessoa reconhecer o próprio número.
+const publico = (u) => ({ id: u.id, nome: u.nome, email: u.email, papel: u.papel,
+  whatsapp: u.reconfirmarWhatsapp ? "" : u.whatsapp || "", whatsappFinal: String(u.whatsapp || "").slice(-4),
+  whatsappVerificado: !!u.whatsappVerificado, reconfirmarWhatsapp: !!u.reconfirmarWhatsapp });
+// O administrador vê nome, e-mail e acessos, nunca o WhatsApp das pessoas.
+const paraAdmin = (u) => { if (!u) return u; const { whatsapp, ...resto } = u; return resto; };
 
 export default async (req, context) => {
   const url = new URL(req.url);
@@ -147,6 +153,9 @@ export default async (req, context) => {
       const usado = await usarTokenSenha(tk); // gasta o link de forma atômica (vale uma vez)
       if (!usado) return json({ erro: "link", mensagem: "Este link venceu ou já foi usado. Peça um novo ao administrador." }, 410);
       await definirSenha(usado.usuario_id, await gerarHash(senha));
+      // Link de nova senha (quem gera é o administrador): a conta só volta a abrir com um código no WhatsApp
+      // que a própria pessoa já tinha confirmado. Assim redefinir a senha não basta para entrar na conta de alguém.
+      if (usado.tipo === "redefinir") await marcarReconfirmacao(usado.usuario_id);
       await encerrarSessoesDo(usado.usuario_id); // sessões antigas caem depois de trocar a senha
       await auditar({ ator: usado.usuario_id, acao: usado.tipo === "convite" ? "convite_aceito" : "senha_redefinida", alvo: usado.usuario_id, ip });
       return json({ ok: true, email: usado.email });
@@ -162,10 +171,15 @@ export default async (req, context) => {
     if (rota("POST", "whatsapp", "codigo")) {
       if (!exigeWhatsapp()) return naoEncontrado();
       const c = await corpoDe(req);
-      const numero = texto(c?.numero, 30).replace(/\D/g, "");
-      if (!numeroValido(numero)) return json({ erro: "dados", mensagem: "Use o número com DDI e DDD, só dígitos (ex.: 5511999998888)." }, 400);
-      if (eu.whatsappVerificado && variantes(eu.whatsapp).has(numero)) return json({ erro: "dados", mensagem: "Esse já é o seu número confirmado." }, 400);
-      if (await numeroDeOutraConta(numero, eu.id)) return json({ erro: "em_uso", mensagem: "Esse número já foi confirmado por outra conta." }, 409);
+      let numero;
+      if (eu.reconfirmarWhatsapp) {
+        numero = eu.whatsapp; // conta travada: o código vai SEMPRE para o número já confirmado (o pedido não escolhe)
+      } else {
+        numero = texto(c?.numero, 30).replace(/\D/g, "");
+        if (!numeroValido(numero)) return json({ erro: "dados", mensagem: "Use o número com DDI e DDD, só dígitos (ex.: 5511999998888)." }, 400);
+        if (eu.whatsappVerificado && variantes(eu.whatsapp).has(numero)) return json({ erro: "dados", mensagem: "Esse já é o seu número confirmado." }, 400);
+        if (await numeroDeOutraConta(numero, eu.id)) return json({ erro: "em_uso", mensagem: "Esse número já foi confirmado por outra conta." }, 409);
+      }
       const r = await pedirCodigo(eu.id, numero);
       if (r.erro) return json(r, r.erro === "espera" || r.erro === "limite" ? 429 : r.erro === "sem_whatsapp" ? 400 : 503);
       await auditar({ ator: eu.id, acao: "whatsapp_codigo_enviado", alvo: eu.id, ip });
@@ -174,11 +188,14 @@ export default async (req, context) => {
     if (rota("POST", "whatsapp", "confirmar")) {
       if (!exigeWhatsapp()) return naoEncontrado();
       const c = await corpoDe(req);
-      const r = await confirmarCodigo(eu.id, texto(c?.codigo, 12).replace(/\D/g, ""));
+      // Conta travada: só vale código mandado para o número que já era dela.
+      const r = await confirmarCodigo(eu.id, texto(c?.codigo, 12).replace(/\D/g, ""), eu.reconfirmarWhatsapp ? eu.whatsapp : null);
       if (r.erro) return json(r, r.erro === "em_uso" ? 409 : 400);
-      await auditar({ ator: eu.id, acao: "whatsapp_confirmado", alvo: eu.id, ip });
-      return json({ usuario: publico({ ...eu, whatsapp: r.numero, whatsappVerificado: true }) });
+      await auditar({ ator: eu.id, acao: eu.reconfirmarWhatsapp ? "whatsapp_reconfirmado" : "whatsapp_confirmado", alvo: eu.id, ip });
+      return json({ usuario: publico({ ...eu, whatsapp: r.numero, whatsappVerificado: true, reconfirmarWhatsapp: false }) });
     }
+    // Senha redefinida pelo link do administrador: travada até o código no WhatsApp antigo (mesmo com a confirmação desligada).
+    if (eu.reconfirmarWhatsapp) return json({ erro: "whatsapp_reconfirmar", mensagem: "Confirme que é você pelo código no seu WhatsApp para continuar." }, 403);
     // Sem WhatsApp confirmado não passa daqui: nem ler nem gravar dados, nem área de administração.
     if (exigeWhatsapp() && !eu.whatsappVerificado) return json({ erro: "whatsapp", mensagem: "Confirme seu WhatsApp para continuar." }, 403);
 
@@ -229,7 +246,7 @@ export default async (req, context) => {
     if (p[0] === "admin") {
       if (eu.papel !== "admin") return naoEncontrado(); // quem não é admin nem sabe que existe
 
-      if (rota("GET", "admin", "usuarios")) return json({ usuarios: await listarUsuarios() });
+      if (rota("GET", "admin", "usuarios")) return json({ usuarios: (await listarUsuarios()).map(paraAdmin) });
 
       if (rota("POST", "admin", "usuarios")) {
         const c = await corpoDe(req);
@@ -239,7 +256,7 @@ export default async (req, context) => {
         if (!id) return json({ erro: "email", mensagem: "Já existe uma conta com esse e-mail." }, 409);
         const { token, horas } = await criarTokenSenha(id, "convite");
         await auditar({ ator: eu.id, acao: "admin_criou_usuario", alvo: id, detalhe: { papel }, ip });
-        return json({ usuario: await usuarioPorId(id), link: `${url.origin}/#senha=${token}`, horas }, 201);
+        return json({ usuario: paraAdmin(await usuarioPorId(id)), link: `${url.origin}/#senha=${token}`, horas }, 201);
       }
 
       if (rota("POST", "admin", "usuarios", "*", "link")) {
@@ -260,7 +277,7 @@ export default async (req, context) => {
         if (!ativo && alvo.papel === "admin" && alvo.ativo && (await adminsAtivos()) <= 1) return json({ erro: "dados", mensagem: "É preciso manter pelo menos um administrador ativo." }, 400);
         await definirAtivo(alvo.id, ativo);
         await auditar({ ator: eu.id, acao: ativo ? "admin_ativou_usuario" : "admin_desativou_usuario", alvo: alvo.id, ip });
-        return json({ usuario: await usuarioPorId(alvo.id) });
+        return json({ usuario: paraAdmin(await usuarioPorId(alvo.id)) });
       }
 
       if (rota("GET", "admin", "auditoria")) return json({ eventos: await lerAuditoria(150) });

@@ -73,7 +73,8 @@ export async function pedirCodigo(usuarioId, numero) {
 }
 
 // Confere o código. Certo: o número passa a ser da conta. Devolve { ok, numero } ou { erro, mensagem }.
-export async function confirmarCodigo(usuarioId, codigo) {
+// numeroExigido: na reconfirmação (senha redefinida pelo administrador), só vale código mandado para esse número.
+export async function confirmarCodigo(usuarioId, codigo, numeroExigido = null) {
   const vencido = { erro: "vencido", mensagem: "Este código venceu ou foi usado. Peça um novo." };
   if (!/^\d{6}$/.test(codigo)) return { erro: "formato", mensagem: "O código tem 6 números." };
   // A tentativa é gasta ANTES de comparar, num comando só: pedidos em paralelo não ganham chutes extras.
@@ -81,6 +82,7 @@ export async function confirmarCodigo(usuarioId, codigo) {
     WHERE usuario_id = ${usuarioId} AND expira > NOW() AND tentativas < ${MAX_TENTATIVAS}
     RETURNING numero, hash, tentativas`;
   if (!c) return vencido;
+  if (numeroExigido && !variantes(numeroExigido).has(c.numero)) return vencido; // código de outro número não destrava
   if (!iguais(hashDe(usuarioId, codigo), c.hash)) {
     const restam = MAX_TENTATIVAS - c.tentativas;
     if (restam <= 0) { await db().sql`UPDATE codigos_whatsapp SET expira = NOW() WHERE usuario_id = ${usuarioId}`; return { erro: "vencido", mensagem: "Código errado muitas vezes. Peça um novo." }; }
@@ -94,7 +96,7 @@ export async function confirmarCodigo(usuarioId, codigo) {
   try {
     // Um cadastro antigo NÃO confirmado com o mesmo número perde o número (quem prova que é dono fica com ele).
     await db().sql`UPDATE usuarios SET whatsapp = NULL WHERE whatsapp = ANY(${[...variantes(c.numero)]}) AND id <> ${usuarioId} AND whatsapp_verificado IS NULL`;
-    await db().sql`UPDATE usuarios SET whatsapp = ${c.numero}, whatsapp_verificado = NOW() WHERE id = ${usuarioId}`;
+    await db().sql`UPDATE usuarios SET whatsapp = ${c.numero}, whatsapp_verificado = NOW(), reconfirmar_whatsapp = FALSE WHERE id = ${usuarioId}`;
   } catch (e) {
     if ((e?.code || e?.cause?.code) === "23505") return emUso; // outra conta confirmou o mesmo número no mesmo instante
     throw e;

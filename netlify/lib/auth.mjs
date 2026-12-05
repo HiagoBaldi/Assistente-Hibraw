@@ -51,7 +51,7 @@ export async function sessaoDe(req) {
   if (!token) return null;
   const h = sha(token);
   const r = await db().sql`SELECT s.hash, s.csrf_hash, s.visto < NOW() - INTERVAL '5 minutes' AS antiga,
-      u.id, u.nome, u.email, u.papel, u.whatsapp, u.whatsapp_verificado IS NOT NULL AS whatsapp_ok
+      u.id, u.nome, u.email, u.papel, u.whatsapp, u.whatsapp_verificado IS NOT NULL AS whatsapp_ok, u.reconfirmar_whatsapp
     FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id
     WHERE s.hash = ${h} AND s.expira > NOW() AND s.visto > NOW() - ${DIAS_PARADA + " days"}::interval AND u.ativo`;
   if (!r.length) return null;
@@ -59,7 +59,7 @@ export async function sessaoDe(req) {
   if (l.antiga) await db().sql`UPDATE sessoes SET visto = NOW() WHERE hash = ${h}`;
   const csrf = csrfDe(token);
   if (sha(csrf) !== l.csrf_hash) return null;
-  return { hash: l.hash, csrf, usuario: { id: l.id, nome: l.nome, email: l.email, papel: l.papel, whatsapp: l.whatsapp || "", whatsappVerificado: !!l.whatsapp_ok } };
+  return { hash: l.hash, csrf, usuario: { id: l.id, nome: l.nome, email: l.email, papel: l.papel, whatsapp: l.whatsapp || "", whatsappVerificado: !!l.whatsapp_ok, reconfirmarWhatsapp: !!l.reconfirmar_whatsapp } };
 }
 
 export function csrfOk(sessao, req) {
@@ -148,6 +148,11 @@ export async function criarUsuario({ nome, email, papel = "usuario", senhaHash =
   if (!r.length) return null;
   await dadosDo(id).iniciar();
   return id;
+}
+// Depois de uma redefinição pelo link do administrador: trava a conta até um código no WhatsApp já confirmado.
+// (Quem ainda não tem WhatsApp confirmado não é travado: vai confirmar um número de qualquer jeito.)
+export async function marcarReconfirmacao(usuarioId) {
+  await db().sql`UPDATE usuarios SET reconfirmar_whatsapp = TRUE WHERE id = ${usuarioId} AND whatsapp_verificado IS NOT NULL`;
 }
 export async function definirSenha(usuarioId, senhaHash) {
   await db().sql`UPDATE usuarios SET senha_hash = ${senhaHash} WHERE id = ${usuarioId}`;
