@@ -1,10 +1,10 @@
 ﻿#Requires -RunAsAdministrator
-# Cria duas tarefas agendadas no Windows (rode UMA vez, no PowerShell aberto como Administrador):
+# Cria as tarefas agendadas no Windows (rode no PowerShell aberto como Administrador):
 #   "Hibraw"                     -> liga o site ao iniciar o computador, mesmo sem ninguém logado
 #   "Hibraw - backup do banco"   -> backup diário do banco às 3h
-# Rodar de novo apenas atualiza as tarefas. Para remover:
+#   "Hibraw - WhatsApp"          -> liga o bot do WhatsApp (só se o número já foi pareado)
+# Rodar de novo apenas atualiza as tarefas. Para remover uma:
 #   Unregister-ScheduledTask -TaskName 'Hibraw' -Confirm:$false
-#   Unregister-ScheduledTask -TaskName 'Hibraw - backup do banco' -Confirm:$false
 $ErrorActionPreference = 'Stop'
 $raiz = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 if (-not (Test-Path (Join-Path $raiz '.env'))) { throw "Crie o arquivo .env em $raiz antes (copie do .env.example)." }
@@ -29,4 +29,16 @@ Register-ScheduledTask -TaskName 'Hibraw - backup do banco' -Action $acaoBackup 
 
 Start-ScheduledTask -TaskName 'Hibraw'
 Write-Output 'Tarefas criadas. O Hibraw foi iniciado e vai ligar sozinho sempre que o computador iniciar.'
-Write-Output "Registro do site: $raiz\logs"
+
+# WhatsApp (bot): só depois de parear o número do Hibraw pela primeira vez (cria bot\auth\creds.json).
+if (Test-Path (Join-Path $raiz 'bot\auth\creds.json')) {
+    $acaoBot = New-ScheduledTaskAction -Execute $ps -WorkingDirectory (Join-Path $raiz 'bot') `
+        -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$raiz\scripts\windows\iniciar-whatsapp.ps1`""
+    Register-ScheduledTask -TaskName 'Hibraw - WhatsApp' -Action $acaoBot -Trigger (New-ScheduledTaskTrigger -AtStartup) `
+        -Principal $conta -Settings $ajustesSite -Description 'Bot do WhatsApp do Hibraw (Baileys)' -Force | Out-Null
+    Start-ScheduledTask -TaskName 'Hibraw - WhatsApp'
+    Write-Output 'Bot do WhatsApp iniciado e configurado para ligar sozinho.'
+} else {
+    Write-Output 'Bot do WhatsApp NAO configurado: pareie o numero primeiro (guia, passo 8) e rode este script de novo.'
+}
+Write-Output "Registros: $raiz\logs"
