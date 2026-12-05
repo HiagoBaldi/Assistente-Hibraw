@@ -27,8 +27,9 @@ h1{font:700 30px/1.15 "Bricolage Grotesque","Trebuchet MS",sans-serif;margin:0 0
 .dica{margin-top:20px;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.07);border:1px solid rgba(124,214,242,.25);font-size:13.5px;color:#d7e5ff}
 .dica code{font-family:inherit;font-weight:600;color:#fff}
 
-.atalhos{display:flex;flex-direction:column;gap:6px}
+.atalhos{display:flex;flex-direction:column;gap:5px}
 .atalhos h2{font:600 13px/1 "IBM Plex Sans",sans-serif;color:#b9cdf5;margin:0 0 6px;letter-spacing:.01em}
+.atalhos h3{font:600 12px/1 "IBM Plex Sans",sans-serif;color:#9fb6e6;margin:12px 0 2px 4px}
 .atalhos button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;font:500 14.5px/1 inherit;font-family:inherit;color:#fff;
   background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:11px 14px;cursor:pointer}
 .atalhos button:hover{background:rgba(255,255,255,.12);border-color:rgba(124,214,242,.5)}
@@ -84,10 +85,15 @@ iframe{flex:1;width:100%;border:0;display:block;background:#fff}
 <nav class="lado atalhos" aria-label="Ir direto para uma tela">
   <h2>Ir direto para</h2>
   <button type="button" data-rota="inicio"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Início</button>
+  <h3>Dia a dia</h3>
   <button type="button" data-rota="pagamentos"><svg viewBox="0 0 24 24"><path d="M4 5h16v15H4z M4 9h16 M8 3v4 M16 3v4 M9 14.5l2 2 4-4"/></svg>Pagamentos</button>
   <button type="button" data-rota="transacoes"><svg viewBox="0 0 24 24"><path d="M7 4v16 M3 8l4-4 4 4 M17 20V4 M13 16l4 4 4-4"/></svg>Transações</button>
+  <h3>Seu dinheiro</h3>
   <button type="button" data-rota="cartoes"><svg viewBox="0 0 24 24"><path d="M3 6h18v12H3z M3 10h18 M7 15h4"/></svg>Cartões</button>
   <button type="button" data-rota="patrimonio"><svg viewBox="0 0 24 24"><path d="M3 21h18 M5 21V11 M9.5 21V11 M14.5 21V11 M19 21V11 M3 11l9-7 9 7"/></svg>Patrimônio</button>
+  <h3>Planejar</h3>
+  <button type="button" data-rota="planejamento"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/></svg>Planejamento</button>
+  <h3>Conta</h3>
   <button type="button" data-rota="conta"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8z M4 21a8 8 0 0 1 16 0"/></svg>Minha conta</button>
   <button type="button" data-rota="usuarios"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z M9 12l2 2 4-4"/></svg>Usuários (admin)</button>
   <div class="ferr"><button type="button" id="recarregar">Recarregar</button><button type="button" id="abrir">Abrir em tela cheia</button></div>

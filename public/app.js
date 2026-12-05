@@ -922,7 +922,6 @@ function resumoDoMes(mes){
 }
 V.ajustes=()=>`<div class="head"><h1>Ajustes</h1></div>
   <div class="grid2"><section class="card"><h2>Seu painel</h2>
-    <label class="fld"><span>Nome do painel</span><input id="cfg-nome" value="${esc(S.cfg.nome)}" maxlength="30"></label>
     <label class="fld"><span>Avisar quantos dias antes do vencimento</span><input id="cfg-antec" type="number" min="0" max="30" value="${esc(S.cfg.antec)}"></label>
     <div><button class="btn pri" data-a="salvarCfg">Salvar ajustes</button></div>
     <h3>Cores dos gráficos</h3>
@@ -1554,15 +1553,31 @@ function marca(nome){
 }
 function render(){
   if(document.body.classList.contains('sem-sessao'))return; // na tela de entrada nada desenha o painel por cima
-  const r=rota();marca(S.cfg.nome||'Meu painel');aplicarPaleta(S.cfg.paleta||'profissional');
+  const r=rota();marca('Hibraw'); // o nome é sempre HIBRAW (a marca não muda)aplicarPaleta(S.cfg.paleta||'profissional');
   const fechado=document.querySelector('.shell').classList.contains('nav-fechada');
   const movelAberto=document.body.classList.contains('menu-movel');
   // No celular: botão de três tracinhos que abre o menu lateral (no computador fica escondido).
   $('#nav').innerHTML=`<button type="button" class="nav-hamb" data-a="menuMovel" aria-controls="nav" aria-expanded="${movelAberto}" aria-label="${movelAberto?'Fechar o menu':'Abrir o menu'}"><svg class="hamb-abrir" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16 M4 12h16 M4 17h16"/></svg><svg class="hamb-fechar" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12 M18 6L6 18"/></svg></button>`+
     `<button type="button" class="nav-seta" data-a="menu" aria-expanded="${!fechado}" aria-label="${fechado?'Mostrar o menu':'Esconder o menu'}" title="${fechado?'Mostrar o menu':'Esconder o menu'}"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`+
     `<button type="button" class="nav-mais" data-a="mais" aria-haspopup="menu" aria-expanded="false" aria-label="Novo lançamento"${fechado?' data-dica="Novo lançamento"':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14 M5 12h14"/></svg><span class="nav-txt">Novo lançamento</span></button>`+
-    rotasVisiveis().map(x=>`<a href="#${x[0]}"${x[0]===r?' aria-current="page"':''}${fechado?` data-dica="${x[1]}"`:''} aria-label="${x[1]}"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONES[x[0]]||''}"/></svg><span class="nav-txt">${x[1]}</span></a>`).join('');
+    menuAgrupado(r,fechado);
   $('#main').innerHTML=V[r]();ajustarGraficos();
+}
+// Menu em grupos: o Início fica sozinho no topo; "Conta" vai para o pé do menu.
+const GRUPOS_MENU=[
+  {t:'Dia a dia',r:['pagamentos','transacoes','agenda','tarefas']},
+  {t:'Seu dinheiro',r:['contas','cartoes','patrimonio']},
+  {t:'Planejar',r:['planejamento','metas','desempenho']},
+  {t:'Organizar',r:['categorias','pessoas','atalhos']},
+  {t:'Conta',r:['conta','ajustes','usuarios'],pe:true}];
+function menuAgrupado(r,fechado){
+  const vis=new Map(rotasVisiveis());
+  const link=id=>{const n=vis.get(id);return n?`<a href="#${id}"${id===r?' aria-current="page"':''}${fechado?` data-dica="${n}"`:''} aria-label="${n}"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONES[id]||''}"/></svg><span class="nav-txt">${n}</span></a>`:''};
+  const usados=new Set(['inicio',...GRUPOS_MENU.flatMap(g=>g.r)]);
+  const sobra=[...vis.keys()].filter(id=>!usados.has(id)); // tela nova que ainda não tem grupo: entra em "Organizar"
+  return link('inicio')+GRUPOS_MENU.map((g,i)=>{
+    const ids=g.t==='Organizar'?g.r.concat(sobra):g.r,itens=ids.map(link).join('');if(!itens)return '';
+    return `<div class="nav-grupo${g.pe?' nav-pe':''}" role="group" aria-labelledby="ng-${i}"><span class="nav-grupo-tit" id="ng-${i}">${g.t}</span>${itens}</div>`}).join('');
 }
 
 /* ---------- minha conta e usuários (só no servidor) ---------- */
@@ -2029,7 +2044,7 @@ const A={
   paleta(el){S.cfg.paleta=el.dataset.id;U.palAberta=true;salvar('cfg');render()},
   tema(){const novo=temaAtual()==='dark'?'light':'dark';aplicarTema(novo);render();try{localStorage.setItem(TEMA_KEY,novo)}catch(e){}},
   zerar(){const antes=mesesTx();S=vazio();tudoSalvo=true;salvar(...FATIAS,...antes);render()},
-  salvarCfg(){S.cfg.nome=$('#cfg-nome').value.trim()||'Meu painel';S.cfg.antec=Math.min(30,Math.max(0,parseInt($('#cfg-antec').value)||0));salvar('cfg');render()},
+  salvarCfg(){S.cfg.antec=Math.min(30,Math.max(0,parseInt($('#cfg-antec').value)||0));salvar('cfg');render()},
   invAba(el){U.invAba=el.dataset.v;U.invVer=null;U.invBusca='';U.invFiltro='';render()},
   invVer(el){U.invVer=el.dataset.id;render();scrollTo(0,0)},
   invAbrir(el){const inv=invDe(el.dataset.id);if(!inv)return;U.invVer=inv.id;U.invAba=abaDoTipo(inv.tipo);fechar();if(location.hash!=='#patrimonio'){U.invManter=true;location.hash='patrimonio'}else{render();scrollTo(0,0)}},
