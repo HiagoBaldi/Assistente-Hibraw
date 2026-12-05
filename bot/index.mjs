@@ -1,7 +1,8 @@
 // Bot do Hibraw no WhatsApp (Baileys, conexão não oficial — o número pode ser banido pelo WhatsApp).
 // Variáveis de ambiente:
-//   HIBRAW_URL        endereço do site, ex. https://hibraw.netlify.app
-//   HIBRAW_BOT_TOKEN  o mesmo valor cadastrado no Netlify
+//   HIBRAW_URL        endereço do site. No mesmo servidor do Hibraw: http://localhost:8080
+//   HIBRAW_BOT_TOKEN  o mesmo valor configurado no Hibraw (.env ou Netlify)
+//   BOT_MODO          "voce" (padrão: seu número, conversa "Você") ou "numero" (número só do bot, atende todo mundo)
 //   BOT_NUMERO        seu número com país e DDD, só dígitos (para gerar o código de pareamento)
 //   AUTH_DIR          pasta onde a sessão do WhatsApp fica salva (num volume persistente). Padrão: ./auth
 import * as B from "baileys";
@@ -13,6 +14,7 @@ const { DisconnectReason, useMultiFileAuthState, fetchLatestBaileysVersion } = L
 import { MARCA, deveResponder, perguntarHibraw } from "./regras.mjs";
 
 const { HIBRAW_URL, HIBRAW_BOT_TOKEN, BOT_NUMERO } = process.env;
+const MODO = process.env.BOT_MODO === "numero" ? "numero" : "voce";
 const AUTH_DIR = process.env.AUTH_DIR || "./auth";
 for (const [k, v] of Object.entries({ HIBRAW_URL, HIBRAW_BOT_TOKEN })) if (!v) { console.error(`Falta a variável ${k}.`); process.exit(1); }
 
@@ -37,7 +39,7 @@ async function iniciar() {
   }
 
   sock.ev.on("connection.update", ({ connection, lastDisconnect }) => {
-    if (connection === "open") console.log("Conectado ao WhatsApp. Mande mensagens na conversa \"Você\".");
+    if (connection === "open") console.log(MODO === "numero" ? "Conectado ao WhatsApp. Atendendo as conversas individuais deste número." : "Conectado ao WhatsApp. Mande mensagens na conversa \"Você\".");
     if (connection === "close") {
       const codigo = lastDisconnect?.error?.output?.statusCode;
       if (codigo === DisconnectReason.loggedOut) { console.error("A sessão foi desconectada no celular. Apague a pasta de sessão e pareie de novo."); process.exit(1); }
@@ -49,9 +51,9 @@ async function iniciar() {
   sock.ev.on("messages.upsert", async ({ messages, type }) => {
     if (type !== "notify") return; // ignora histórico
     for (const msg of messages) {
-      if (!deveResponder(msg, sock.user, enviadas)) continue;
+      if (!deveResponder(msg, sock.user, enviadas, Date.now() / 1000, MODO)) continue;
       try {
-        const resposta = await perguntarHibraw(msg, sock.user, { url: HIBRAW_URL, token: HIBRAW_BOT_TOKEN });
+        const resposta = await perguntarHibraw(msg, sock.user, { url: HIBRAW_URL, token: HIBRAW_BOT_TOKEN, modo: MODO });
         if (!resposta) continue;
         const enviada = await sock.sendMessage(msg.key.remoteJid, { text: MARCA + resposta });
         if (enviada?.key?.id) lembrar(enviada.key.id);

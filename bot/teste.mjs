@@ -1,7 +1,7 @@
 // Testes das regras do bot (não precisam do WhatsApp nem do Baileys instalado): node --test teste.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MARCA, deveResponder, perguntarHibraw, normalizar } from "./regras.mjs";
+import { MARCA, deveResponder, perguntarHibraw, normalizar, numeroDoRemetente, AVISO_SEM_CONTA } from "./regras.mjs";
 
 const eu = { id: "5511999998888:12@s.whatsapp.net", lid: "123456789:12@lid" };
 const agora = 1_800_000_000;
@@ -32,3 +32,39 @@ test("mensagem repetida não gera resposta", async () => {
   const fetchFn = async () => ({ ok: true, status: 200, json: async () => ({ repetida: true }) });
   assert.equal(await perguntarHibraw(msg(), eu, { url: "x", token: "T", fetchFn }), null);
 });
+
+// ---------- modo "numero": o bot tem um número só dele e atende várias pessoas ----------
+const N = "numero";
+const deOutro = (o = {}) => msg({ chat: "5521988887777@s.whatsapp.net", fromMe: false, ...o });
+test("número próprio: responde a outra pessoa em conversa individual", () => assert.equal(deveResponder(deOutro(), eu, new Set(), agora, N), true));
+test("número próprio: responde a conversa @lid", () => assert.equal(deveResponder(deOutro({ chat: "987654321@lid" }), eu, new Set(), agora, N), true));
+test("número próprio: ignora grupos, status e canais", () => {
+  for (const chat of ["120363000000000000@g.us", "status@broadcast", "120363000000000001@newsletter"])
+    assert.equal(deveResponder(deOutro({ chat }), eu, new Set(), agora, N), false, chat);
+});
+test("número próprio: ignora o que o próprio número do bot manda", () => {
+  assert.equal(deveResponder(deOutro({ fromMe: true }), eu, new Set(), agora, N), false);
+  assert.equal(deveResponder(msg(), eu, new Set(), agora, N), false, "conversa 'Você' do bot");
+});
+test("número próprio: o número de quem mandou vai para o Hibraw", async () => {
+  let corpo;
+  const fetchFn = async (_u, init) => { corpo = JSON.parse(init.body); return { ok: true, status: 200, json: async () => ({ resposta: "ok" }) }; };
+  await perguntarHibraw(deOutro(), eu, { url: "http://localhost:8080", token: "T", fetchFn, modo: N });
+  assert.equal(corpo.de, "5521988887777");
+});
+test("número próprio: em conversa @lid usa o senderPn", () => {
+  const m = deOutro({ chat: "987654321@lid" });
+  m.key.senderPn = "5531977776666@s.whatsapp.net";
+  assert.equal(numeroDoRemetente(m, eu, N), "5531977776666");
+});
+test("número próprio: sem número identificável avisa e não chama o Hibraw", async () => {
+  let chamou = false;
+  const fetchFn = async () => { chamou = true; return { ok: true, status: 200, json: async () => ({}) }; };
+  assert.equal(await perguntarHibraw(deOutro({ chat: "987654321@lid" }), eu, { url: "x", token: "T", fetchFn, modo: N }), AVISO_SEM_CONTA);
+  assert.equal(chamou, false);
+});
+test("número próprio: número sem conta no Hibraw recebe o aviso", async () => {
+  const fetchFn = async () => ({ ok: false, status: 403, json: async () => ({}) });
+  assert.equal(await perguntarHibraw(deOutro(), eu, { url: "x", token: "T", fetchFn, modo: N }), AVISO_SEM_CONTA);
+});
+test("modo 'voce' continua igual: número é o do dono", () => assert.equal(numeroDoRemetente(msg(), eu), "5511999998888"));
