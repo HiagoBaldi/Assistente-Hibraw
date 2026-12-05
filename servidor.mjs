@@ -19,11 +19,14 @@ const PORTA = Number(process.env.PORTA || 8080);
 const ENDERECO = process.env.ENDERECO || "127.0.0.1";
 const MAX_CORPO = 3 * 1024 * 1024; // a maior fatia aceita tem ~2 MB
 
+// Só o modo demonstração (scripts/demo.mjs) liga HIBRAW_DEMO_MOLDURA, para o protótipo de celular
+// (public/prototipo.html) mostrar o site dentro de uma moldura DA PRÓPRIA ORIGEM. Fora dele, nada pode emoldurar o site.
+const MOLDURA = process.env.HIBRAW_DEMO_MOLDURA === "1";
 const SEGURANCA = {
-  "X-Frame-Options": "DENY",
+  "X-Frame-Options": MOLDURA ? "SAMEORIGIN" : "DENY",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
-  "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors " + (MOLDURA ? "'self'" : "'none'"),
 };
 const TIPOS = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",

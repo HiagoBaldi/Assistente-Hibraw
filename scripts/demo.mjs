@@ -35,6 +35,7 @@ process.env.HIBRAW_SENHA = SENHA_INSTALACAO;
 process.env.HIBRAW_BOT_TOKEN = "token-da-demonstracao";
 process.env.HIBRAW_BOT_ENVIO_URL = `http://127.0.0.1:${PORTA_BOT}`;
 process.env.PORTA = String(PORTA_SITE);
+process.env.HIBRAW_DEMO_MOLDURA = "1"; // deixa o protótipo de celular (/prototipo.html) mostrar o site dentro da moldura
 const { migrar } = await import("./migrar.mjs");
 await migrar({ log: () => {} });
 await import("../servidor.mjs");
@@ -70,6 +71,7 @@ await exemplo(anaId, "Itaú", 520000, 160000);
 console.log("");
 console.log("  ================= HIBRAW — MODO DEMONSTRAÇÃO =================");
 console.log(`  Site:                       http://127.0.0.1:${PORTA_SITE}`);
+console.log(`  Protótipo de celular:       http://127.0.0.1:${PORTA_SITE}/prototipo.html`);
 console.log("  Contas prontas (senha igual para as duas):");
 console.log(`     admin@demo.hibraw   /   ${SENHA_DEMO}   (administrador)`);
 console.log(`     ana@demo.hibraw     /   ${SENHA_DEMO}   (usuária)`);
