@@ -38,7 +38,15 @@ const PALETAS={
   sol:{nome:'Pôr do sol',claro:['#d1495b','#0b93b0','#e0a000','#8e4fa8','#e07a1f','#2f6fb0','#3d9a5b'],escuro:['#e0606f','#1a96a8','#c98500','#a571c4','#d9731a','#4a88cc','#3fa86a']},
   floresta:{nome:'Floresta',claro:['#2e7d32','#1f6fa8','#c25e1f','#7b4fa0','#b58900','#0b93b0','#a83d3d'],escuro:['#3f9a45','#4a88cc','#d4703a','#9c74c0','#c98500','#1ea0b8','#d06060']},
   neon:{nome:'Neon',claro:['#2fa82f','#0057ff','#ff8a00','#7a3cff','#00b3a4','#ff3d71','#d4a300'],escuro:['#3aa83a','#4d8bff','#d96c00','#9a6bff','#00a596','#f04f7a','#c98500']},
-  sobria:{nome:'Sóbria',claro:['#2563a8','#c0662a','#00917f','#b88a00','#6a4fb0','#b83c48','#3a82c8'],escuro:['#4f86cc','#cc6e30','#109c88','#c98500','#8f78d0','#d05a64','#3f92d8']}};
+  sobria:{nome:'Sóbria',claro:['#2563a8','#c0662a','#00917f','#b88a00','#6a4fb0','#b83c48','#3a82c8'],escuro:['#4f86cc','#cc6e30','#109c88','#c98500','#8f78d0','#d05a64','#3f92d8']},
+  // Um tom só: 7 degraus de claridade (OKLCH), conferidos no validador (claro e escuro). Ordem alternada
+  // (escuro, claro, escuro...) para categorias vizinhas, como fatias lado a lado, sempre contrastarem.
+  azuis:{nome:'Azuis',tom:true,claro:['#003477','#3177dc','#002151','#4a91f8','#02489f','#74acfe','#145ec1'],escuro:['#236bcf','#8ab9ff','#0052b4','#b6d3fe','#3d84ea','#e0ecfe','#5c9eff']},
+  vermelhos:{nome:'Vermelhos',tom:true,claro:['#6e0107','#d33b36','#4b0003','#f0574e','#94020d','#ff7f73','#b7191c'],escuro:['#c52c2a','#ff968a','#a70311','#febfb7','#e24942','#ffe4e0','#ff655a']},
+  verdes:{nome:'Verdes',tom:true,claro:['#02441c','#1b9247','#012d10','#3eab5e','#035d28','#5ac576','#057836'],escuro:['#02853c','#67d283','#026a2e','#82ec9c','#2e9e52','#baffc7','#4cb86a']},
+  roxos:{nome:'Roxos',tom:true,claro:['#480c80','#8b5dce','#31005b','#a376e9','#5e2b9a','#bb91ff','#7444b4'],escuro:['#7f51c1','#c4a3ff','#6938a7','#d9c6fe','#9769dc','#eee7fe','#b082f7']},
+  laranjas:{nome:'Laranjas',tom:true,claro:['#582a00','#b85f05','#3b1a00','#db7206','#773a00','#fa8927','#964c04'],escuro:['#a75605','#ff9b52','#864404','#ffc29a','#c96805','#fee6d6','#ec7c0e']},
+  turquesas:{nome:'Turquesas',tom:true,claro:['#044043','#048b91','#002a2c','#02a6ad','#04585c','#24c1c9','#057176'],escuro:['#0a7e83','#3aced6','#016569','#5ce9f0','#0a999f','#b0fbff','#09b4bb']}};
 let paletaAtual='profissional';
 function aplicarPaleta(id){
   if(id&&PALETAS[id])paletaAtual=id;
@@ -925,10 +933,16 @@ V.ajustes=()=>`<div class="head"><h1>Ajustes</h1></div>
     <label class="fld"><span>Avisar quantos dias antes do vencimento</span><input id="cfg-antec" type="number" min="0" max="30" value="${esc(S.cfg.antec)}"></label>
     <div><button class="btn pri" data-a="salvarCfg">Salvar ajustes</button></div>
     <h3>Cores dos gráficos</h3>
-    ${(()=>{const atual=S.cfg.paleta&&PALETAS[S.cfg.paleta]?S.cfg.paleta:'profissional',cores=p=>(temaAtual()==='dark'?p.escuro:p.claro).map(c=>`<i style="background:${c}"></i>`).join('');
+    ${(()=>{const atual=S.cfg.paleta&&PALETAS[S.cfg.paleta]?S.cfg.paleta:'profissional';
+      // Paletas de um tom só aparecem do escuro para o claro na amostra (nos gráficos a ordem é alternada).
+      const ORDEM_TOM=[1,4,0,5,2,6,3],amostra=p=>{const l=temaAtual()==='dark'?p.escuro:p.claro;return p.tom?[0,1,2,3,4,5,6].map(i=>l[ORDEM_TOM.indexOf(i)]):l};
+      const cores=p=>amostra(p).map(c=>`<i style="background:${c}"></i>`).join('');
+      const botoes=lista=>lista.map(([id,p])=>`<button type="button" class="paleta" data-a="paleta" data-id="${id}" aria-pressed="${atual===id}"><span>${esc(p.nome)}</span><span class="cores">${cores(p)}</span></button>`).join('');
+      const todas=Object.entries(PALETAS);
       return `<div class="pal-box${U.palAberta?' aberta':''}"><button type="button" class="pal-cab" data-a="palToggle" aria-expanded="${!!U.palAberta}"><span class="pal-atual"><b>${esc(PALETAS[atual].nome)}</b><span class="cores">${cores(PALETAS[atual])}</span></span><span class="pal-trocar">Trocar paleta</span></button><div class="pal-corpo"><div>
-      <div class="paletas" role="group" aria-label="Paleta de cores dos gráficos">${Object.entries(PALETAS).map(([id,p])=>`<button type="button" class="paleta" data-a="paleta" data-id="${id}" aria-pressed="${atual===id}"><span>${esc(p.nome)}</span><span class="cores">${cores(p)}</span></button>`).join('')}</div></div></div></div>`})()}
-    <p class="muted" style="margin:0">Clique em "Trocar paleta" para ver as ${Object.keys(PALETAS).length} opções. Todas foram conferidas para quem tem daltonismo.</p></section>
+      <p class="pal-grupo" id="pal-g1">Coloridas</p><div class="paletas" role="group" aria-labelledby="pal-g1">${botoes(todas.filter(([,p])=>!p.tom))}</div>
+      <p class="pal-grupo" id="pal-g2">Um tom só</p><div class="paletas" role="group" aria-labelledby="pal-g2">${botoes(todas.filter(([,p])=>p.tom))}</div></div></div></div>`})()}
+    <p class="muted" style="margin:0">Clique em "Trocar paleta" para ver as ${Object.keys(PALETAS).length} opções. As coloridas foram conferidas para quem tem daltonismo; nas de um tom só, cada cor se diferencia pela claridade, o que também funciona para quem tem daltonismo.</p></section>
   <section class="card"><h2>Categorias</h2><p class="muted">Suas categorias e subcategorias ficam na aba Categorias.</p><div><a class="btn" href="#categorias">Abrir categorias</a></div></section>
   <section class="card"><h2>Backup</h2><p class="muted">Guarde uma cópia dos seus dados ou traga uma cópia de volta.</p><div class="tools"><button class="btn" data-a="backup">Baixar backup</button><button class="btn" data-a="restaurar">Restaurar backup</button></div></section>
   ${Store.modo==='servidor'?`<section class="card"><h2>WhatsApp e conta</h2><p class="muted">Mande gastos, receitas, tarefas, compromissos e cartões pelo WhatsApp. Mande "ajuda" para ver exemplos. Cadastre seu número em Minha conta para que as mensagens entrem nas suas finanças. O que chegar por lá aparece aqui em até 15 segundos.</p><div class="tools"><a class="btn" href="#conta">Minha conta</a><button class="btn" data-a="sair">Sair deste aparelho</button></div></section>`:''}
@@ -1553,7 +1567,8 @@ function marca(nome){
 }
 function render(){
   if(document.body.classList.contains('sem-sessao'))return; // na tela de entrada nada desenha o painel por cima
-  const r=rota();marca('Hibraw'); // o nome é sempre HIBRAW (a marca não muda)aplicarPaleta(S.cfg.paleta||'profissional');
+  // O nome no topo é sempre HIBRAW (a marca não muda).
+  const r=rota();marca('Hibraw');aplicarPaleta(S.cfg.paleta||'profissional');
   const fechado=document.querySelector('.shell').classList.contains('nav-fechada');
   const movelAberto=document.body.classList.contains('menu-movel');
   // No celular: botão de três tracinhos que abre o menu lateral (no computador fica escondido).
