@@ -111,6 +111,14 @@ test("depois de 5 erros no mesmo e-mail, bloqueia por 15 min (até com a senha c
   for (let i = 0; i < 5; i++) await pedir("POST", "/api/entrar", { corpo: { email: "fantasma@teste.dev", senha: "x".repeat(12) }, ip: novoIp() });
   assert.equal((await pedir("POST", "/api/entrar", { corpo: { email: "fantasma@teste.dev", senha: "x".repeat(12) }, ip: novoIp() })).status, 429);
 });
+test("rajada de 30 tentativas em paralelo no mesmo e-mail: no máximo 5 chegam a conferir a senha", async () => {
+  const u = await novoUsuario();
+  const rs = await Promise.all(Array.from({ length: 30 }, (_, i) =>
+    pedir("POST", "/api/entrar", { corpo: { email: u.email, senha: "chute-paralelo-" + i }, ip: novoIp() })));
+  const conferidas = rs.filter((r) => r.status === 401).length;
+  assert.ok(conferidas <= 5, `no máximo 5 senhas conferidas (foram ${conferidas})`);
+  assert.equal(rs.filter((r) => r.status === 429).length, 30 - conferidas, "o resto é bloqueado");
+});
 test("10 erros do mesmo IP bloqueiam esse IP", async () => {
   const ip = novoIp();
   for (let i = 0; i < 10; i++) await pedir("POST", "/api/entrar", { corpo: { email: `x${i}@teste.dev`, senha: "y".repeat(12) }, ip });
@@ -253,15 +261,21 @@ test("totais do painel e o resumo do assistente contam só os dados de quem est�
   await assert.rejects(() => assistente.aplicarAcoes([{ tipo: "resumo" }], mes + "-15", undefined), /usuário obrigatório/);
 });
 
-test("WhatsApp: a mensagem vai só para os dados do dono do número", async () => {
+test("WhatsApp: a mensagem vai só para os dados do dono do número confirmado", async () => {
   const a = await novoUsuario(), b = await novoUsuario();
-  await pedir("PUT", "/api/perfil", { ...como(a), corpo: { nome: "Ana", whatsapp: "5511988887777" } });
+  // Número confirmado (por código, ver verificacao.test.mjs): só ele manda na conta.
+  await dados.db().sql`UPDATE usuarios SET whatsapp = '5511988887777', whatsapp_verificado = NOW() WHERE id = ${a.id}`;
   assert.equal(await auth.usuarioDoWhatsapp("5511988887777", () => false), a.id);
   assert.equal(await auth.usuarioDoWhatsapp("551188887777", () => false), a.id, "aceita o número sem o 9");
   assert.equal(await auth.usuarioDoWhatsapp("5511900000000", () => false), null);
-  const r = await pedir("PUT", "/api/perfil", { ...como(b), corpo: { nome: "B", whatsapp: "5511988887777" } });
-  assert.equal(r.status, 409, "número de outra conta");
-  assert.equal(b.id !== a.id, true);
+  // Sem a confirmação ligada, o perfil NÃO cadastra número (ninguém pega o número de outra pessoa digitando).
+  const r = await pedir("PUT", "/api/perfil", { ...como(b), corpo: { nome: "B", whatsapp: "5511977776666" } });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.usuario.whatsapp, "");
+  assert.equal(await auth.usuarioDoWhatsapp("5511977776666", () => false), null);
+  // Número gravado sem confirmação (cadastro antigo) também não vale.
+  await dados.db().sql`UPDATE usuarios SET whatsapp = '5511966665555' WHERE id = ${b.id}`;
+  assert.equal(await auth.usuarioDoWhatsapp("5511966665555", () => false), null);
 });
 
 /* ---------- administração ---------- */

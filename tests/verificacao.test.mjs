@@ -196,3 +196,21 @@ test("sessão e auditoria registram envio e confirmação (sem o código)", asyn
   assert.ok(!JSON.stringify(ev).includes(codigoRecebido()));
   assert.equal((await pedir("GET", "/api/sessao", como(u))).json.usuario.whatsappVerificado, true);
 });
+
+test("ataque em paralelo: 40 chutes ao mesmo tempo só gastam as 5 tentativas", async () => {
+  const u = await novoUsuario();
+  await pedir("POST", "/api/whatsapp/codigo", { ...como(u), corpo: { numero: "5511987650001" } });
+  const certo = codigoRecebido();
+  const chutes = Array.from({ length: 40 }, (_, i) => String((Number(certo) + 1 + i) % 1_000_000).padStart(6, "0"));
+  const rs = await Promise.all(chutes.map((codigo) => pedir("POST", "/api/whatsapp/confirmar", { ...como(u), corpo: { codigo } })));
+  const comparados = rs.filter((r) => /Código errado/.test(r.json?.mensagem || "")).length;
+  assert.ok(comparados <= 5, `só 5 chutes podem ser comparados (foram ${comparados})`);
+  assert.equal((await pedir("POST", "/api/whatsapp/confirmar", { ...como(u), corpo: { codigo: certo } })).status, 400, "código morto depois das 5");
+});
+
+test("pedidos de código em paralelo: só um passa pela espera de 60 s", async () => {
+  const u = await novoUsuario();
+  const rs = await Promise.all(Array.from({ length: 10 }, () => pedir("POST", "/api/whatsapp/codigo", { ...como(u), corpo: { numero: "5511987650002" } })));
+  assert.equal(rs.filter((r) => r.status === 200).length, 1);
+  assert.equal(recebidas.length, 1, "só uma mensagem para o número");
+});

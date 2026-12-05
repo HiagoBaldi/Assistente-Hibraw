@@ -62,7 +62,7 @@ test("servidor próprio: entrega a página com os cabeçalhos de segurança", as
 });
 
 test("servidor próprio: não entrega nada fora da pasta public", async () => {
-  for (const c of ["/../package.json", "/%2e%2e/package.json", "/..%2f.env", "/%2e%2e%2f.seed-senhas.txt", "/..%5cpackage.json"]) {
+  for (const c of ["/../package.json", "/%2e%2e/package.json", "/..%2f.env", "/%2e%2e%2f.seed-senhas.txt", "/..%5cpackage.json", "/%E0%A4%A", "/%00.env"]) {
     assert.equal((await pedir(c)).status, 404, c);
   }
 });

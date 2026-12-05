@@ -1,7 +1,7 @@
 // Testes das regras do bot (não precisam do WhatsApp nem do Baileys instalado): node --test teste.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MARCA, deveResponder, perguntarHibraw, normalizar, numeroDoRemetente, AVISO_SEM_CONTA } from "./regras.mjs";
+import { MARCA, deveResponder, perguntarHibraw, normalizar, numeroDoRemetente, AVISO_SEM_CONTA, INTERVALO_AVISO_MS } from "./regras.mjs";
 
 const eu = { id: "5511999998888:12@s.whatsapp.net", lid: "123456789:12@lid" };
 const agora = 1_800_000_000;
@@ -100,3 +100,13 @@ test("envio: número sem WhatsApp dá 404 e bot desconectado dá 503", async () 
   await comServidorEnvio("desconectado", async (post) => assert.equal(await post({ numero: "5511988887777", texto: "x" }), 503));
 });
 test("envio: só existe POST /enviar", () => comServidorEnvio("ok", async (post) => assert.equal(await post({}, "segredo-do-bot", "/outra"), 404)));
+
+test("número próprio: aviso de número sem conta sai no máximo a cada 6 h (sem loop com resposta automática)", async () => {
+  const fetchFn = async () => ({ ok: false, status: 403, json: async () => ({}) });
+  const avisados = new Map(), t0 = 1_800_000_000_000;
+  const opc = (agoraMs) => ({ url: "x", token: "T", fetchFn, modo: N, avisados, agoraMs });
+  assert.equal(await perguntarHibraw(deOutro(), eu, opc(t0)), AVISO_SEM_CONTA);
+  assert.equal(await perguntarHibraw(deOutro({ id: "A2" }), eu, opc(t0 + 60_000)), null, "segunda mensagem logo depois: silêncio");
+  assert.equal(await perguntarHibraw(deOutro({ chat: "5521900001111@s.whatsapp.net" }), eu, opc(t0 + 60_000)), AVISO_SEM_CONTA, "outro número recebe");
+  assert.equal(await perguntarHibraw(deOutro({ id: "A3" }), eu, opc(t0 + INTERVALO_AVISO_MS + 1)), AVISO_SEM_CONTA, "depois de 6 h avisa de novo");
+});

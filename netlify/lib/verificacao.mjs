@@ -45,22 +45,23 @@ export async function numeroDeOutraConta(numero, usuarioId) {
 
 // Gera e manda um código. Devolve { ok, minutos } ou { erro, mensagem, segundos? }.
 export async function pedirCodigo(usuarioId, numero) {
-  const [antes] = await db().sql`SELECT EXTRACT(EPOCH FROM NOW() - criado)::int AS desde, EXTRACT(EPOCH FROM NOW() - janela)::int AS janela_seg, enviados
-    FROM codigos_whatsapp WHERE usuario_id = ${usuarioId}`;
-  if (antes && antes.desde < ESPERA_SEG) {
-    const segundos = ESPERA_SEG - antes.desde;
-    return { erro: "espera", segundos, mensagem: `Espere ${segundos} segundos para pedir outro código.` };
-  }
-  const mesmaJanela = !!antes && antes.janela_seg < 3600;
-  const enviados = mesmaJanela ? antes.enviados + 1 : 1;
-  if (enviados > MAX_POR_HORA) return { erro: "limite", mensagem: "Muitos códigos pedidos. Tente de novo daqui a uma hora." };
-
   const codigo = String(randomInt(0, 1_000_000)).padStart(6, "0");
   const hash = hashDe(usuarioId, codigo);
-  await db().sql`INSERT INTO codigos_whatsapp (usuario_id, numero, hash, expira, tentativas, enviados, janela, criado)
-    VALUES (${usuarioId}, ${numero}, ${hash}, NOW() + ${VALIDADE_MIN + " minutes"}::interval, 0, ${enviados}, NOW(), NOW())
-    ON CONFLICT (usuario_id) DO UPDATE SET numero = EXCLUDED.numero, hash = EXCLUDED.hash, expira = EXCLUDED.expira, tentativas = 0,
-      enviados = EXCLUDED.enviados, criado = NOW(), janela = CASE WHEN ${mesmaJanela} THEN codigos_whatsapp.janela ELSE NOW() END`;
+  // Limites conferidos e gravados num comando só (atômico): pedidos em paralelo não furam a espera nem o limite por hora.
+  const gravou = await db().sql`INSERT INTO codigos_whatsapp (usuario_id, numero, hash, expira, tentativas, enviados, janela, criado)
+    VALUES (${usuarioId}, ${numero}, ${hash}, NOW() + ${VALIDADE_MIN + " minutes"}::interval, 0, 1, NOW(), NOW())
+    ON CONFLICT (usuario_id) DO UPDATE SET numero = EXCLUDED.numero, hash = EXCLUDED.hash, expira = EXCLUDED.expira, tentativas = 0, criado = NOW(),
+      enviados = CASE WHEN codigos_whatsapp.janela > NOW() - INTERVAL '1 hour' THEN codigos_whatsapp.enviados + 1 ELSE 1 END,
+      janela = CASE WHEN codigos_whatsapp.janela > NOW() - INTERVAL '1 hour' THEN codigos_whatsapp.janela ELSE NOW() END
+    WHERE codigos_whatsapp.criado <= NOW() - ${ESPERA_SEG + " seconds"}::interval
+      AND (codigos_whatsapp.janela <= NOW() - INTERVAL '1 hour' OR codigos_whatsapp.enviados < ${MAX_POR_HORA})
+    RETURNING usuario_id`;
+  if (!gravou.length) {
+    const [antes] = await db().sql`SELECT EXTRACT(EPOCH FROM NOW() - criado)::int AS desde FROM codigos_whatsapp WHERE usuario_id = ${usuarioId}`;
+    const segundos = Math.max(1, ESPERA_SEG - (antes?.desde ?? 0));
+    if (antes && antes.desde < ESPERA_SEG) return { erro: "espera", segundos, mensagem: `Espere ${segundos} segundos para pedir outro código.` };
+    return { erro: "limite", mensagem: "Muitos códigos pedidos. Tente de novo daqui a uma hora." };
+  }
 
   const envio = await enviarWhatsapp(numero, `Seu código de verificação do Hibraw é *${codigo}*. Ele vale ${VALIDADE_MIN} minutos. Se você não pediu este código, ignore esta mensagem.`);
   if (envio !== "ok") {
@@ -75,18 +76,28 @@ export async function pedirCodigo(usuarioId, numero) {
 export async function confirmarCodigo(usuarioId, codigo) {
   const vencido = { erro: "vencido", mensagem: "Este código venceu ou foi usado. Peça um novo." };
   if (!/^\d{6}$/.test(codigo)) return { erro: "formato", mensagem: "O código tem 6 números." };
-  const [c] = await db().sql`SELECT numero, hash, tentativas, expira > NOW() AS valido FROM codigos_whatsapp WHERE usuario_id = ${usuarioId}`;
-  if (!c || !c.valido || c.tentativas >= MAX_TENTATIVAS) return vencido;
+  // A tentativa é gasta ANTES de comparar, num comando só: pedidos em paralelo não ganham chutes extras.
+  const [c] = await db().sql`UPDATE codigos_whatsapp SET tentativas = tentativas + 1
+    WHERE usuario_id = ${usuarioId} AND expira > NOW() AND tentativas < ${MAX_TENTATIVAS}
+    RETURNING numero, hash, tentativas`;
+  if (!c) return vencido;
   if (!iguais(hashDe(usuarioId, codigo), c.hash)) {
-    const [u] = await db().sql`UPDATE codigos_whatsapp SET tentativas = tentativas + 1 WHERE usuario_id = ${usuarioId} RETURNING tentativas`;
-    const restam = MAX_TENTATIVAS - u.tentativas;
+    const restam = MAX_TENTATIVAS - c.tentativas;
     if (restam <= 0) { await db().sql`UPDATE codigos_whatsapp SET expira = NOW() WHERE usuario_id = ${usuarioId}`; return { erro: "vencido", mensagem: "Código errado muitas vezes. Peça um novo." }; }
     return { erro: "errado", mensagem: `Código errado. ${restam === 1 ? "Resta 1 tentativa" : `Restam ${restam} tentativas`}.` };
   }
-  if (await numeroDeOutraConta(c.numero, usuarioId)) return { erro: "em_uso", mensagem: "Esse número já foi confirmado por outra conta." };
-  // Um cadastro antigo NÃO confirmado com o mesmo número perde o número (quem prova que é dono fica com ele).
-  await db().sql`UPDATE usuarios SET whatsapp = NULL WHERE whatsapp = ANY(${[...variantes(c.numero)]}) AND id <> ${usuarioId} AND whatsapp_verificado IS NULL`;
-  await db().sql`UPDATE usuarios SET whatsapp = ${c.numero}, whatsapp_verificado = NOW() WHERE id = ${usuarioId}`;
-  await db().sql`DELETE FROM codigos_whatsapp WHERE usuario_id = ${usuarioId}`;
+  // Gasta o código (vale uma vez só, mesmo com dois pedidos certos ao mesmo tempo).
+  const [usado] = await db().sql`DELETE FROM codigos_whatsapp WHERE usuario_id = ${usuarioId} AND hash = ${c.hash} RETURNING numero`;
+  if (!usado) return vencido;
+  const emUso = { erro: "em_uso", mensagem: "Esse número já foi confirmado por outra conta." };
+  if (await numeroDeOutraConta(c.numero, usuarioId)) return emUso;
+  try {
+    // Um cadastro antigo NÃO confirmado com o mesmo número perde o número (quem prova que é dono fica com ele).
+    await db().sql`UPDATE usuarios SET whatsapp = NULL WHERE whatsapp = ANY(${[...variantes(c.numero)]}) AND id <> ${usuarioId} AND whatsapp_verificado IS NULL`;
+    await db().sql`UPDATE usuarios SET whatsapp = ${c.numero}, whatsapp_verificado = NOW() WHERE id = ${usuarioId}`;
+  } catch (e) {
+    if ((e?.code || e?.cause?.code) === "23505") return emUso; // outra conta confirmou o mesmo número no mesmo instante
+    throw e;
+  }
   return { ok: true, numero: c.numero };
 }

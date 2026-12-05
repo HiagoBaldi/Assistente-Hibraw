@@ -1564,7 +1564,7 @@ V.conta=()=>{const u=Store.usuario||{};return `<div class="head"><h1>Minha conta
     <label class="fld"><span>Nome</span><input id="pf-nome" value="${esc(u.nome||'')}" maxlength="80" autocomplete="name" required></label>
     <label class="fld"><span>E-mail (usado para entrar)</span><input value="${esc(u.email||'')}" readonly aria-readonly="true"></label>
     ${Store.exigeWhatsapp?`<div class="fld"><span>WhatsApp</span><div class="whats-linha"><input value="${esc(fmtWhats(u.whatsapp))}" readonly aria-readonly="true" aria-label="WhatsApp confirmado"><span class="pill ok">Confirmado</span><button type="button" class="btn sm" data-a="trocarWhats">Trocar número</button></div><small>As mensagens que chegarem deste número entram na sua conta. Para trocar, o número novo recebe um código.</small></div>`
-    :`<label class="fld"><span>WhatsApp</span><input id="pf-whats" inputmode="numeric" autocomplete="tel" placeholder="5511999998888" value="${esc(u.whatsapp||'')}" aria-describedby="pf-whats-dica"><small id="pf-whats-dica">Com DDI e DDD, só números. As mensagens que chegarem deste número entram na sua conta.</small></label>`}
+    :`<div class="fld"><span>WhatsApp</span><small>${u.whatsappVerificado?`Confirmado: <b>${esc(fmtWhats(u.whatsapp))}</b>. `:''}A confirmação do WhatsApp por código está desligada neste servidor, então não dá para cadastrar ou trocar o número agora. Fale com o administrador.</small></div>`}
     <p class="err" id="pf-err" role="alert"></p><div><button type="submit" class="btn pri" id="pf-btn">Salvar perfil</button></div></form></section>
   <section class="card"><h2>Trocar senha</h2><form id="form-senha" class="auth-form" novalidate>
     <input type="email" autocomplete="username" value="${esc(u.email||'')}" hidden>
@@ -1908,8 +1908,7 @@ const A={
   excluirForm(){if(F&&F.excluir){F.excluir();fechar();render()}},
   async salvarPerfil(){
     const err=$('#pf-err'),b=$('#pf-btn');err.className='err';err.textContent='';b.disabled=true;
-    const corpo={nome:$('#pf-nome').value.trim()};if($('#pf-whats'))corpo.whatsapp=$('#pf-whats').value.trim();
-    const r=await api('PUT','perfil',corpo);b.disabled=false;
+    const r=await api('PUT','perfil',{nome:$('#pf-nome').value.trim()});b.disabled=false;
     if(!r.ok){err.textContent=erroApi(r);return}
     Store.usuario=r.json.usuario;cabecalhoUsuario();err.classList.add('ok');err.textContent='Perfil salvo.';
   },

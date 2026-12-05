@@ -13,7 +13,7 @@
 //   GET  /api/fatias/:id          -> { v, versao } ou 404
 //   PUT  /api/fatias/:id          { v, versao } -> { versao } | 409 { v, versao } | 400 { erro }
 //   POST /api/senha               { atual, nova }
-//   PUT  /api/perfil              { nome, whatsapp }  (com a confirmação ligada, só { nome })
+//   PUT  /api/perfil              { nome }  (o WhatsApp só muda pelo código)
 // Confirmação do WhatsApp (ligada com HIBRAW_BOT_ENVIO_URL; sem ela, nada acima funciona):
 //   POST /api/whatsapp/codigo     { numero }  -> o número do Hibraw manda um código de 6 dígitos
 //   POST /api/whatsapp/confirmar  { codigo }  -> { usuario } (o número passa a ser da conta)
@@ -24,11 +24,11 @@
 //   GET  /api/admin/auditoria | GET/PUT /api/admin/ajustes { cadastroAberto }
 import { dadosDo } from "../lib/dados.mjs";
 import {
-  adminsAtivos, atualizarNome, atualizarPerfil, auditar, bloqueado, concluirPrimeiroAcesso, cookieApagar, cookieSessao,
+  adminsAtivos, atualizarNome, auditar, bloqueado, concluirPrimeiroAcesso, cookieApagar, cookieSessao,
   criarSessao, criarTokenSenha, criarUsuario, csrfOk, definirAtivo, definirSenha, encerrarSessao, encerrarSessoesDo,
-  gravarAjuste, iguais, lerAjuste, lerAuditoria, limparFalhas, listarUsuarios, nomeValido, normEmail, origemOk,
-  precisaPrimeiroAcesso, registrarFalha, senhaHashDe, sessaoDe, usarTokenSenha, usuarioPorEmail, usuarioPorId,
-  verTokenSenha, whatsappEmUso,
+  gravarAjuste, iguais, lerAjuste, lerAuditoria, liberarTentativa, limparFalhas, listarUsuarios, nomeValido, normEmail, origemOk,
+  precisaPrimeiroAcesso, registrarFalha, reservarTentativa, senhaHashDe, sessaoDe, usarTokenSenha, usuarioPorEmail, usuarioPorId,
+  verTokenSenha,
 } from "../lib/auth.mjs";
 import { conferirFalso, conferirSenha, gerarHash, problemaDaSenha } from "../lib/senhas.mjs";
 import { confirmarCodigo, exigeWhatsapp, numeroDeOutraConta, numeroValido, pedirCodigo } from "../lib/verificacao.mjs";
@@ -71,15 +71,16 @@ export default async (req, context) => {
     if (rota("POST", "entrar")) {
       const c = await corpoDe(req);
       const email = normEmail(c?.email), senha = texto(c?.senha);
-      if (await bloqueado(ip, email)) return json({ erro: "bloqueado", minutos: 15 }, 429);
+      const tentativa = await reservarTentativa(ip, email); // conta a tentativa antes de conferir (pedidos em paralelo não furam)
+      if (!tentativa.ok) return json({ erro: "bloqueado", minutos: 15 }, 429);
       const u = email ? await usuarioPorEmail(email) : null;
       // Mesma resposta e mesmo tempo para e-mail desconhecido, senha errada e conta desativada.
       const ok = u && u.senha_hash ? await conferirSenha(senha, u.senha_hash) : await conferirFalso(senha);
       if (!ok || !u.ativo) {
-        await registrarFalha(ip, email);
         if (u) await auditar({ ator: u.id, acao: u.ativo ? "login_falhou" : "login_conta_desativada", ip });
-        return json({ erro: "credenciais", mensagem: ERRO_LOGIN }, 401);
+        return json({ erro: "credenciais", mensagem: ERRO_LOGIN }, 401); // a tentativa fica contada
       }
+      await liberarTentativa(tentativa.id);
       await limparFalhas(email);
       const { token, csrf } = await criarSessao(u.id);
       await auditar({ ator: u.id, acao: "login", ip });
@@ -110,13 +111,14 @@ export default async (req, context) => {
 
     if (rota("POST", "primeiro-acesso")) {
       if (!(await precisaPrimeiroAcesso())) return naoEncontrado();
-      if (await bloqueado(ip)) return json({ erro: "bloqueado", minutos: 15 }, 429);
+      const tentativa = await reservarTentativa(ip);
+      if (!tentativa.ok) return json({ erro: "bloqueado", minutos: 15 }, 429);
       const c = await corpoDe(req);
       const instalacao = process.env.HIBRAW_SENHA;
       if (!instalacao || !iguais(texto(c?.senhaInstalacao), instalacao)) {
-        await registrarFalha(ip);
-        return json({ erro: "instalacao", mensagem: "A senha da instalação não confere." }, 401);
+        return json({ erro: "instalacao", mensagem: "A senha da instalação não confere." }, 401); // a tentativa fica contada
       }
+      await liberarTentativa(tentativa.id);
       const nome = nomeValido(c?.nome), email = normEmail(c?.email), senha = texto(c?.senha, 400);
       if (!nome || !email) return json({ erro: "dados", mensagem: "Informe nome e um e-mail válido." }, 400);
       const prob = problemaDaSenha(senha, { email, nome });
@@ -199,11 +201,12 @@ export default async (req, context) => {
     if (rota("POST", "senha")) {
       const c = await corpoDe(req);
       const atual = texto(c?.atual, 400), nova = texto(c?.nova, 400);
-      if (await bloqueado(ip, eu.email)) return json({ erro: "bloqueado", minutos: 15 }, 429);
+      const tentativa = await reservarTentativa(ip, eu.email);
+      if (!tentativa.ok) return json({ erro: "bloqueado", minutos: 15 }, 429);
       if (!(await conferirSenha(atual, await senhaHashDe(eu.id)))) {
-        await registrarFalha(ip, eu.email);
-        return json({ erro: "atual", mensagem: "A senha atual não confere." }, 400);
+        return json({ erro: "atual", mensagem: "A senha atual não confere." }, 400); // a tentativa fica contada
       }
+      await liberarTentativa(tentativa.id);
       const prob = problemaDaSenha(nova, eu);
       if (prob) return json({ erro: "senha", mensagem: prob }, 400);
       await definirSenha(eu.id, await gerarHash(nova));
@@ -216,16 +219,10 @@ export default async (req, context) => {
       const c = await corpoDe(req);
       const nome = nomeValido(c?.nome);
       if (!nome) return json({ erro: "dados", mensagem: "Informe seu nome." }, 400);
-      // Com a confirmação ligada, o número só muda pelo código (POST /api/whatsapp/codigo): aqui ele é ignorado.
-      if (exigeWhatsapp()) {
-        await atualizarNome(eu.id, nome);
-        return json({ usuario: publico({ ...eu, nome }) });
-      }
-      const whats = texto(c?.whatsapp, 30).replace(/\D/g, "");
-      if (whats && !numeroValido(whats)) return json({ erro: "dados", mensagem: "Use o número com DDI e DDD, só dígitos (ex.: 5511999998888)." }, 400);
-      if (whats && (await whatsappEmUso(whats, eu.id))) return json({ erro: "dados", mensagem: "Esse número já está ligado a outra conta." }, 409);
-      await atualizarPerfil(eu.id, { nome, whatsapp: whats });
-      return json({ usuario: publico({ ...eu, nome, whatsapp: whats }) });
+      // Só o nome. O WhatsApp muda apenas pelo código (POST /api/whatsapp/codigo): digitar um número aqui
+      // deixaria qualquer pessoa pegar o número de outra e receber as mensagens dela.
+      await atualizarNome(eu.id, nome);
+      return json({ usuario: publico({ ...eu, nome }) });
     }
 
     /* ---------- administração ---------- */

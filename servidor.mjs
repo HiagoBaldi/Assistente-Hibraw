@@ -64,7 +64,8 @@ async function responder(res, r) {
 }
 
 async function arquivo(res, caminho, metodo) {
-  let rel = decodeURIComponent(caminho);
+  let rel;
+  try { rel = decodeURIComponent(caminho); } catch { return false; } // endereço mal codificado: 404, não erro
   if (rel.endsWith("/")) rel += "index.html";
   const alvo = normalize(join(PUBLICO, rel));
   if (alvo !== PUBLICO && !alvo.startsWith(PUBLICO + sep)) return false; // nada fora de public/

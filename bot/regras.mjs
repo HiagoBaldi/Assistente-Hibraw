@@ -54,10 +54,22 @@ export function numeroDoRemetente(msg, eu, modo = "voce") {
 
 export const AVISO_SEM_CONTA = "Este número não está ligado a nenhuma conta do Hibraw. Entre no site, abra *Minha conta* e cadastre o seu WhatsApp (com DDI e DDD). Depois é só mandar a mensagem de novo.";
 
-// Manda o texto para o Hibraw e devolve a resposta (ou null se for repetida).
-export async function perguntarHibraw(msg, eu, { url, token, fetchFn = fetch, modo = "voce" }) {
+// O aviso para número sem conta sai no máximo uma vez a cada 6 horas por número: se do outro lado houver
+// uma resposta automática, os dois robôs não ficam se respondendo para sempre (e o número não vira "spam").
+export const INTERVALO_AVISO_MS = 6 * 60 * 60 * 1000;
+export function podeAvisar(chave, avisados, agoraMs = Date.now()) {
+  const antes = avisados.get(chave);
+  if (antes && agoraMs - antes < INTERVALO_AVISO_MS) return false;
+  avisados.set(chave, agoraMs);
+  if (avisados.size > 5000) avisados.delete(avisados.keys().next().value);
+  return true;
+}
+
+// Manda o texto para o Hibraw e devolve a resposta (ou null quando não deve responder nada).
+export async function perguntarHibraw(msg, eu, { url, token, fetchFn = fetch, modo = "voce", avisados = new Map(), agoraMs = Date.now() }) {
   const de = numeroDoRemetente(msg, eu, modo);
-  if (!de) return modo === "numero" ? AVISO_SEM_CONTA : null; // sem número não dá para achar a conta
+  const aviso = () => (podeAvisar(de || normalizar(msg.key.remoteJid), avisados, agoraMs) ? AVISO_SEM_CONTA : null);
+  if (!de) return modo === "numero" ? aviso() : null; // sem número não dá para achar a conta
   const r = await fetchFn(url.replace(/\/$/, "") + "/api/bot", {
     method: "POST",
     headers: { authorization: "Bearer " + token, "content-type": "application/json" },
@@ -65,7 +77,7 @@ export async function perguntarHibraw(msg, eu, { url, token, fetchFn = fetch, mo
   });
   if (r.status === 401) throw new Error("HIBRAW_BOT_TOKEN diferente do configurado no Hibraw");
   if (r.status === 403) {
-    if (modo === "numero") return AVISO_SEM_CONTA; // número sem conta: avisa, não grava nada
+    if (modo === "numero") return aviso(); // número sem conta: avisa (no máximo a cada 6 h), não grava nada
     throw new Error("seu número não está cadastrado em Minha conta nem em WHATSAPP_NUMEROS");
   }
   if (!r.ok) throw new Error("Hibraw respondeu " + r.status);

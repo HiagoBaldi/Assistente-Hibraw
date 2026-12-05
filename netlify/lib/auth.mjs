@@ -100,6 +100,24 @@ export async function registrarFalha(ip, email = "") {
   await db().sql`INSERT INTO login_falhas (ip, email) VALUES (${ip}, ${email || null})`;
   if (Math.random() < 0.05) await db().sql`DELETE FROM login_falhas WHERE momento < NOW() - INTERVAL '1 day'`;
 }
+// Reserva uma tentativa ANTES de conferir a senha: grava primeiro e só depois conta (o que já foi gravado,
+// inclusive por pedidos em paralelo). Assim uma rajada de pedidos simultâneos não fura o limite.
+// Devolve { ok, id }. Bloqueado: a reserva é desfeita e ok = false. Senha certa: chame liberarTentativa(id).
+export async function reservarTentativa(ip, email = "") {
+  const [nova] = await db().sql`INSERT INTO login_falhas (ip, email) VALUES (${ip}, ${email || null}) RETURNING id`;
+  const [r] = await db().sql`SELECT
+      COUNT(*) FILTER (WHERE ip = ${ip}) AS do_ip,
+      COUNT(*) FILTER (WHERE email = ${email}) AS do_email,
+      COUNT(*) AS total
+    FROM login_falhas WHERE momento > NOW() - ${JANELA}::interval`;
+  const passou = Number(r.do_ip) > MAX_IP || (!!email && Number(r.do_email) > MAX_EMAIL) || Number(r.total) > MAX_TOTAL;
+  if (passou) { await liberarTentativa(nova.id); return { ok: false, id: null }; }
+  if (Math.random() < 0.05) await db().sql`DELETE FROM login_falhas WHERE momento < NOW() - INTERVAL '1 day'`;
+  return { ok: true, id: nova.id };
+}
+export async function liberarTentativa(id) {
+  if (id) await db().sql`DELETE FROM login_falhas WHERE id = ${id}`;
+}
 export async function limparFalhas(email) {
   await db().sql`DELETE FROM login_falhas WHERE email = ${email}`;
 }
@@ -146,23 +164,14 @@ export async function adminsAtivos() {
   const r = await db().sql`SELECT COUNT(*) AS n FROM usuarios WHERE papel = 'admin' AND ativo`;
   return Number(r[0].n);
 }
-export async function atualizarPerfil(usuarioId, { nome, whatsapp }) {
-  await db().sql`UPDATE usuarios SET nome = ${nome}, whatsapp = ${whatsapp || null} WHERE id = ${usuarioId}`;
-}
 export async function atualizarNome(usuarioId, nome) {
   await db().sql`UPDATE usuarios SET nome = ${nome} WHERE id = ${usuarioId}`;
 }
-export async function whatsappEmUso(numero, excetoId) {
-  const vs = [...variantes(numero)];
-  const r = await db().sql`SELECT 1 FROM usuarios WHERE whatsapp = ANY(${vs}) AND id <> ${excetoId}`;
-  return r.length > 0;
-}
-// Dono de um número de WhatsApp (usuário ativo). Sem ninguém cadastrado, usa WHATSAPP_NUMEROS -> admin inicial.
+// Dono de um número de WhatsApp (usuário ativo, número CONFIRMADO por código). Sem dono, WHATSAPP_NUMEROS -> admin inicial.
 export async function usuarioDoWhatsapp(numero, numeroPermitidoEnv) {
   const vs = [...variantes(numero)].filter(Boolean);
   if (!vs.length) return null;
-  const soConfirmado = !!process.env.HIBRAW_BOT_ENVIO_URL; // com a confirmação ligada, número não confirmado não vale
-  const r = await db().sql`SELECT id FROM usuarios WHERE whatsapp = ANY(${vs}) AND ativo AND (whatsapp_verificado IS NOT NULL OR NOT ${soConfirmado})`;
+  const r = await db().sql`SELECT id FROM usuarios WHERE whatsapp = ANY(${vs}) AND ativo AND whatsapp_verificado IS NOT NULL`;
   if (r.length) return r[0].id;
   if (numeroPermitidoEnv(numero)) {
     const a = await db().sql`SELECT id FROM usuarios WHERE id = ${ADMIN_INICIAL} AND ativo`;

@@ -21,6 +21,7 @@ const AUTH_DIR = process.env.AUTH_DIR || "./auth";
 for (const [k, v] of Object.entries({ HIBRAW_URL, HIBRAW_BOT_TOKEN })) if (!v) { console.error(`Falta a variável ${k}.`); process.exit(1); }
 
 const enviadas = new Set(); // ids das respostas do bot (para não responder a si mesmo)
+const avisados = new Map(); // número sem conta -> quando recebeu o último aviso
 const lembrar = (id) => { enviadas.add(id); if (enviadas.size > 500) enviadas.delete(enviadas.values().next().value); };
 
 let sockAtual = null, conectado = false; // conexão atual (muda a cada reconexão)
@@ -60,7 +61,7 @@ async function iniciar() {
     for (const msg of messages) {
       if (!deveResponder(msg, sock.user, enviadas, Date.now() / 1000, MODO)) continue;
       try {
-        const resposta = await perguntarHibraw(msg, sock.user, { url: HIBRAW_URL, token: HIBRAW_BOT_TOKEN, modo: MODO });
+        const resposta = await perguntarHibraw(msg, sock.user, { url: HIBRAW_URL, token: HIBRAW_BOT_TOKEN, modo: MODO, avisados });
         if (!resposta) continue;
         const enviada = await sock.sendMessage(msg.key.remoteJid, { text: MARCA + resposta });
         if (enviada?.key?.id) lembrar(enviada.key.id);
