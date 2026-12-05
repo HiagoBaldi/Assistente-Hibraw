@@ -9,3 +9,4 @@ bot/auth/
 diagnostico-whatsapp.ps1
 backups/
 .seed-senhas.txt
+logs/

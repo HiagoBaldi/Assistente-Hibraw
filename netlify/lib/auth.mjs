@@ -180,7 +180,10 @@ export async function concluirPrimeiroAcesso({ nome, email, senhaHash }) {
       AND NOT EXISTS (SELECT 1 FROM usuarios WHERE papel = 'admin' AND senha_hash IS NOT NULL)
       AND NOT EXISTS (SELECT 1 FROM usuarios WHERE email = ${email} AND id <> ${ADMIN_INICIAL})
     RETURNING id`;
-  return r.length ? r[0].id : null;
+  if (!r.length) return null;
+  // Instalação nova (banco vazio): cria as categorias padrão. Se já houver dados, nada é mexido.
+  await dadosDo(ADMIN_INICIAL).iniciar();
+  return r[0].id;
 }
 
 /* ---------- links de convite e de redefinição de senha ---------- */

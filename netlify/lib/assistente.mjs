@@ -94,7 +94,7 @@ Regras:
 }
 
 async function interpretar(texto, hoje, cats, contas) {
-  const anthropic = new Anthropic(); // credenciais injetadas pelo AI Gateway do Netlify
+  const anthropic = new Anthropic(); // no Netlify, a chave vem do AI Gateway; no seu servidor, de ANTHROPIC_API_KEY (.env)
   // A lista de modelos do gateway muda com o tempo: tenta o configurado e, se não existir, os seguintes.
   const modelos = [...new Set([process.env.HIBRAW_MODELO, "claude-haiku-5-5", "claude-sonnet-5-5"].filter(Boolean))];
   let r, ultimoErro;
