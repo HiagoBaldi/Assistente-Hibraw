@@ -125,6 +125,8 @@ powershell -ExecutionPolicy Bypass -File C:\Hibraw\scripts\windows\instalar-tare
 
 Isso cria as tarefas **Hibraw** (o site, que liga junto com o computador e reinicia se parar) e **Hibraw - backup do banco** (todo dia às 3h, em `C:\Hibraw\backups`, guardando 30 dias). Ele avisa que o bot ainda não está configurado: é o próximo passo.
 
+Por segurança, as tarefas rodam com a conta **Serviço Local** do Windows, que quase não tem permissões: se alguém achar uma falha no site, não ganha o controle do computador. O script também deixa o `.env`, os backups e a sessão do WhatsApp legíveis só por administradores e pelo serviço. Por isso, para editar o `.env` depois, use o PowerShell de administrador (`notepad C:\Hibraw\.env`).
+
 Confira abrindo <http://127.0.0.1:8080> no navegador do servidor. Deve aparecer a tela **Primeiro acesso**. **Ainda não preencha.**
 
 Deixe o computador sem suspensão:
@@ -227,5 +229,6 @@ Start-ScheduledTask -TaskName Hibraw
 | Erro 502 da Cloudflare | O site está parado, ou o túnel usa `localhost` em vez de `127.0.0.1`. Veja o log em `C:\Hibraw\logs`. |
 | "O WhatsApp do Hibraw está fora do ar" ao pedir o código | O bot está parado ou desconectado. Veja o log `whatsapp-...` e reinicie a tarefa `Hibraw - WhatsApp`. |
 | O log do bot diz "A sessão foi desconectada no celular" | Alguém desconectou o servidor no celular. Apague `C:\Hibraw\bot\auth` e refaça o passo 7. |
-| **Emergência:** o bot caiu e alguém precisa entrar já | Quem já confirmou o WhatsApp entra normalmente. Para liberar quem ainda não confirmou, apague a linha `HIBRAW_BOT_ENVIO_URL` do `.env` e reinicie a tarefa Hibraw. Isso desliga a confirmação; volte a linha depois. |
+| **Emergência:** o bot caiu e alguém precisa entrar já | Quem já confirmou o WhatsApp entra normalmente. Para liberar quem ainda não confirmou, apague a linha `HIBRAW_BOT_ENVIO_URL` do `.env` e reinicie a tarefa Hibraw. Isso só tira a exigência para entrar no site: o WhatsApp de quem não confirmou continua sem funcionar (ninguém consegue pegar o número de outra pessoa). Volte a linha depois. |
+| "Acesso negado" ao salvar o `.env` | Abra o Bloco de Notas como administrador: o `.env` fica protegido de propósito. |
 | O WhatsApp responde "Não consegui registrar" | Falta ou está errada a `ANTHROPIC_API_KEY` no `.env` (para frases livres). Os atalhos funcionam sem ela. |
