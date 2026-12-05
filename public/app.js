@@ -1556,7 +1556,10 @@ function render(){
   if(document.body.classList.contains('sem-sessao'))return; // na tela de entrada nada desenha o painel por cima
   const r=rota();marca(S.cfg.nome||'Meu painel');aplicarPaleta(S.cfg.paleta||'profissional');
   const fechado=document.querySelector('.shell').classList.contains('nav-fechada');
-  $('#nav').innerHTML=`<button type="button" class="nav-seta" data-a="menu" aria-expanded="${!fechado}" aria-label="${fechado?'Mostrar o menu':'Esconder o menu'}" title="${fechado?'Mostrar o menu':'Esconder o menu'}"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`+
+  const movelAberto=document.body.classList.contains('menu-movel');
+  // No celular: botão de três tracinhos que abre o menu lateral (no computador fica escondido).
+  $('#nav').innerHTML=`<button type="button" class="nav-hamb" data-a="menuMovel" aria-controls="nav" aria-expanded="${movelAberto}" aria-label="${movelAberto?'Fechar o menu':'Abrir o menu'}"><svg class="hamb-abrir" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16 M4 12h16 M4 17h16"/></svg><svg class="hamb-fechar" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12 M18 6L6 18"/></svg></button>`+
+    `<button type="button" class="nav-seta" data-a="menu" aria-expanded="${!fechado}" aria-label="${fechado?'Mostrar o menu':'Esconder o menu'}" title="${fechado?'Mostrar o menu':'Esconder o menu'}"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`+
     `<button type="button" class="nav-mais" data-a="mais" aria-haspopup="menu" aria-expanded="false" aria-label="Novo lançamento"${fechado?' data-dica="Novo lançamento"':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14 M5 12h14"/></svg><span class="nav-txt">Novo lançamento</span></button>`+
     rotasVisiveis().map(x=>`<a href="#${x[0]}"${x[0]===r?' aria-current="page"':''}${fechado?` data-dica="${x[1]}"`:''} aria-label="${x[1]}"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONES[x[0]]||''}"/></svg><span class="nav-txt">${x[1]}</span></a>`).join('');
   $('#main').innerHTML=V[r]();ajustarGraficos();
@@ -2012,6 +2015,7 @@ const A={
   maisRec(){fecharMaisMenu();formTx(null,{tipo:'rec',pago:true},'Nova receita')},
   maisCartao(){fecharMaisMenu();formCartao()},
   maisTransf(){fecharMaisMenu();formTransf()},
+  menuMovel(){document.body.classList.contains("menu-movel")?fecharMenuMovel():abrirMenuMovel()},
   menu(el){
     // Só troca a classe (sem redesenhar) para a cortina animar; os gráficos se ajustam no fim do movimento.
     const s=document.querySelector('.shell'),f=s.classList.toggle('nav-fechada'),txt=f?'Mostrar o menu':'Esconder o menu';
@@ -2080,6 +2084,21 @@ document.addEventListener('input',e=>{if(e.target.id==='inv-busca'){U.invBusca=e
 document.addEventListener('change',e=>{if(e.target.id==='inv-filtro'){U.invFiltro=e.target.value;render()}});
 $('#arq-inv').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>importarInv(String(r.result));r.readAsText(f,'UTF-8');e.target.value=''});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#modal').hidden)fechar()});
+/* menu lateral do celular (botão de três tracinhos) */
+function abrirMenuMovel(){
+  document.body.classList.add('menu-movel');
+  if(!$('#menu-scrim')){const s=document.createElement('div');s.id='menu-scrim';s.addEventListener('click',fecharMenuMovel);document.body.appendChild(s)}
+  const b=$('.nav-hamb');if(b){b.setAttribute('aria-expanded','true');b.setAttribute('aria-label','Fechar o menu')}
+  const atual=document.querySelector('#nav a[aria-current="page"]')||document.querySelector('#nav a');if(atual)atual.focus();
+}
+function fecharMenuMovel(devolverFoco=true){
+  if(!document.body.classList.contains('menu-movel'))return;
+  document.body.classList.remove('menu-movel');const s=$('#menu-scrim');if(s)s.remove();
+  const b=$('.nav-hamb');if(b){b.setAttribute('aria-expanded','false');b.setAttribute('aria-label','Abrir o menu');if(devolverFoco)b.focus()}
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('menu-movel'))fecharMenuMovel()});
+document.addEventListener('click',e=>{if(document.body.classList.contains('menu-movel')&&e.target.closest('#nav a'))fecharMenuMovel(false)}); // escolheu uma tela
+matchMedia('(min-width:761px)').addEventListener('change',e=>{if(e.matches)fecharMenuMovel(false)}); // virou tela grande
 window.addEventListener('hashchange',()=>{if(location.hash==='#usuarios')U.adm=null;U.cartaoVer=null;U.selTx=null;if(U.invManter)U.invManter=false;else U.invVer=null;render();window.scrollTo(0,0)}); // trocar de tela fecha o cartão aberto, o item de patrimônio e a seleção
 
 /* ---------- início ---------- */
