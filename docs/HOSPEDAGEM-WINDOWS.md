@@ -86,11 +86,11 @@ cd C:\Hibraw
 ```
 
 ```powershell
-npm ci --omit=dev
+npm.cmd ci --omit=dev
 ```
 
 ```powershell
-cd C:\Hibraw\bot; npm install --omit=dev; cd C:\Hibraw
+cd C:\Hibraw\bot; npm.cmd install --omit=dev; cd C:\Hibraw
 ```
 
 ### 4. Criar o arquivo `.env`
@@ -118,7 +118,7 @@ Deixe os outros como estão (`BOT_MODO=numero`, `HIBRAW_URL`, `BOT_ENVIO_PORTA`,
 ### 5. Preparar o banco
 
 ```powershell
-npm run migrar
+npm.cmd run migrar
 ```
 
 Deve mostrar cinco linhas `Aplicada: ...`. Rodar de novo não faz mal: ele avisa que já está atualizado.
@@ -199,7 +199,7 @@ Se o domínio apontava para o Netlify, a Cloudflare pede para substituir o regis
 | Reiniciar o site | `Stop-ScheduledTask -TaskName Hibraw`, depois `Start-ScheduledTask -TaskName Hibraw` |
 | Reiniciar o bot | o mesmo, com `'Hibraw - WhatsApp'` |
 | Fazer um backup agora | `powershell -ExecutionPolicy Bypass -File C:\Hibraw\scripts\windows\backup-banco.ps1` |
-| Atualizar o Hibraw | Substitua os arquivos (mantendo `.env`, `backups`, `logs` e `bot\auth`), rode `npm ci --omit=dev` e `npm run migrar`, depois reinicie o site e o bot |
+| Atualizar o Hibraw | Substitua os arquivos (mantendo `.env`, `backups`, `logs` e `bot\auth`), rode `npm.cmd ci --omit=dev` e `npm.cmd run migrar`, depois reinicie o site e o bot |
 
 ### Restaurar um backup do banco
 
@@ -229,7 +229,7 @@ Start-ScheduledTask -TaskName Hibraw
 
 | Sintoma | O que fazer |
 |---|---|
-| `npm run migrar` diz que não conecta | Confira a senha e o nome do banco em `NETLIFY_DB_URL`, e se o serviço `postgresql` está rodando (`Get-Service postgresql*`). |
+| `npm.cmd run migrar` diz que não conecta | Confira a senha e o nome do banco em `NETLIFY_DB_URL`, e se o serviço `postgresql` está rodando (`Get-Service postgresql*`). |
 | O site abre, mas o login não funciona | Abra pelo domínio com `https://`. Por `http://` com IP o navegador recusa o cookie de sessão. |
 | "A senha da instalação não confere" | É a `HIBRAW_SENHA` do `.env`. Depois de mudar o `.env`, reinicie a tarefa Hibraw. |
 | Erro 502 da Cloudflare | O site está parado, ou o túnel usa `localhost` em vez de `127.0.0.1`. Veja o log em `C:\Hibraw\logs`. |
