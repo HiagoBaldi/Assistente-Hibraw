@@ -51,7 +51,7 @@ export async function sessaoDe(req) {
   if (!token) return null;
   const h = sha(token);
   const r = await db().sql`SELECT s.hash, s.csrf_hash, s.visto < NOW() - INTERVAL '5 minutes' AS antiga,
-      u.id, u.nome, u.email, u.papel, u.whatsapp
+      u.id, u.nome, u.email, u.papel, u.whatsapp, u.whatsapp_verificado IS NOT NULL AS whatsapp_ok
     FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id
     WHERE s.hash = ${h} AND s.expira > NOW() AND s.visto > NOW() - ${DIAS_PARADA + " days"}::interval AND u.ativo`;
   if (!r.length) return null;
@@ -59,7 +59,7 @@ export async function sessaoDe(req) {
   if (l.antiga) await db().sql`UPDATE sessoes SET visto = NOW() WHERE hash = ${h}`;
   const csrf = csrfDe(token);
   if (sha(csrf) !== l.csrf_hash) return null;
-  return { hash: l.hash, csrf, usuario: { id: l.id, nome: l.nome, email: l.email, papel: l.papel, whatsapp: l.whatsapp || "" } };
+  return { hash: l.hash, csrf, usuario: { id: l.id, nome: l.nome, email: l.email, papel: l.papel, whatsapp: l.whatsapp || "", whatsappVerificado: !!l.whatsapp_ok } };
 }
 
 export function csrfOk(sessao, req) {
@@ -106,19 +106,19 @@ export async function limparFalhas(email) {
 
 /* ---------- usuários ---------- */
 const COLUNAS = (l) => ({ id: l.id, nome: l.nome, email: l.email, papel: l.papel, ativo: l.ativo, whatsapp: l.whatsapp || "",
-  criado: l.criado, ultimoAcesso: l.ultimo_acesso, senhaDefinida: !!l.senha_definida });
+  criado: l.criado, ultimoAcesso: l.ultimo_acesso, senhaDefinida: !!l.senha_definida, whatsappVerificado: !!l.whatsapp_ok });
 
 export async function usuarioPorEmail(email) {
   const r = await db().sql`SELECT id, nome, email, papel, ativo, senha_hash FROM usuarios WHERE email = ${email}`;
   return r[0] || null;
 }
 export async function usuarioPorId(id) {
-  const r = await db().sql`SELECT id, nome, email, papel, ativo, whatsapp, criado, ultimo_acesso, senha_hash IS NOT NULL AS senha_definida
+  const r = await db().sql`SELECT id, nome, email, papel, ativo, whatsapp, criado, ultimo_acesso, senha_hash IS NOT NULL AS senha_definida, whatsapp_verificado IS NOT NULL AS whatsapp_ok
     FROM usuarios WHERE id = ${id}`;
   return r.length ? COLUNAS(r[0]) : null;
 }
 export async function listarUsuarios() {
-  const r = await db().sql`SELECT id, nome, email, papel, ativo, whatsapp, criado, ultimo_acesso, senha_hash IS NOT NULL AS senha_definida
+  const r = await db().sql`SELECT id, nome, email, papel, ativo, whatsapp, criado, ultimo_acesso, senha_hash IS NOT NULL AS senha_definida, whatsapp_verificado IS NOT NULL AS whatsapp_ok
     FROM usuarios ORDER BY criado`;
   return r.map(COLUNAS);
 }
@@ -149,6 +149,9 @@ export async function adminsAtivos() {
 export async function atualizarPerfil(usuarioId, { nome, whatsapp }) {
   await db().sql`UPDATE usuarios SET nome = ${nome}, whatsapp = ${whatsapp || null} WHERE id = ${usuarioId}`;
 }
+export async function atualizarNome(usuarioId, nome) {
+  await db().sql`UPDATE usuarios SET nome = ${nome} WHERE id = ${usuarioId}`;
+}
 export async function whatsappEmUso(numero, excetoId) {
   const vs = [...variantes(numero)];
   const r = await db().sql`SELECT 1 FROM usuarios WHERE whatsapp = ANY(${vs}) AND id <> ${excetoId}`;
@@ -158,7 +161,8 @@ export async function whatsappEmUso(numero, excetoId) {
 export async function usuarioDoWhatsapp(numero, numeroPermitidoEnv) {
   const vs = [...variantes(numero)].filter(Boolean);
   if (!vs.length) return null;
-  const r = await db().sql`SELECT id FROM usuarios WHERE whatsapp = ANY(${vs}) AND ativo`;
+  const soConfirmado = !!process.env.HIBRAW_BOT_ENVIO_URL; // com a confirmação ligada, número não confirmado não vale
+  const r = await db().sql`SELECT id FROM usuarios WHERE whatsapp = ANY(${vs}) AND ativo AND (whatsapp_verificado IS NOT NULL OR NOT ${soConfirmado})`;
   if (r.length) return r[0].id;
   if (numeroPermitidoEnv(numero)) {
     const a = await db().sql`SELECT id FROM usuarios WHERE id = ${ADMIN_INICIAL} AND ativo`;

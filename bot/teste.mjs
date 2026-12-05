@@ -68,3 +68,35 @@ test("número próprio: número sem conta no Hibraw recebe o aviso", async () =>
   assert.equal(await perguntarHibraw(deOutro(), eu, { url: "x", token: "T", fetchFn, modo: N }), AVISO_SEM_CONTA);
 });
 test("modo 'voce' continua igual: número é o do dono", () => assert.equal(numeroDoRemetente(msg(), eu), "5511999998888"));
+
+// ---------- porta local de envio (o Hibraw manda o código de verificação por aqui) ----------
+import { criarServidorEnvio } from "./envio.mjs";
+async function comServidorEnvio(resposta, fn) {
+  const chamadas = [];
+  const srv = criarServidorEnvio({ token: "segredo-do-bot", enviar: async (n, t) => { chamadas.push([n, t]); return resposta; }, log: { error() {} } });
+  await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const post = (corpo, token = "segredo-do-bot", caminho = "/enviar") =>
+    fetch(base + caminho, { method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" }, body: typeof corpo === "string" ? corpo : JSON.stringify(corpo) }).then((r) => r.status);
+  try { await fn(post, chamadas); } finally { srv.close(); }
+}
+test("envio: manda a mensagem com o token certo", () => comServidorEnvio("ok", async (post, chamadas) => {
+  assert.equal(await post({ numero: "5511988887777", texto: "Seu código é 123456" }), 200);
+  assert.deepEqual(chamadas, [["5511988887777", "Seu código é 123456"]]);
+}));
+test("envio: recusa token errado sem chamar o WhatsApp", () => comServidorEnvio("ok", async (post, chamadas) => {
+  assert.equal(await post({ numero: "5511988887777", texto: "x" }, "errado"), 401);
+  assert.equal(await post({ numero: "5511988887777", texto: "x" }, ""), 401);
+  assert.equal(chamadas.length, 0);
+}));
+test("envio: recusa número ou texto inválido", () => comServidorEnvio("ok", async (post, chamadas) => {
+  for (const corpo of [{ numero: "123", texto: "x" }, { numero: "55119888877770000", texto: "x" }, { numero: "5511988887777", texto: "" },
+    { numero: "5511988887777@s.whatsapp.net", texto: "x" }, { numero: "5511988887777", texto: "x".repeat(1001) }, "não é json"])
+    assert.equal(await post(corpo), 400, JSON.stringify(corpo));
+  assert.equal(chamadas.length, 0);
+}));
+test("envio: número sem WhatsApp dá 404 e bot desconectado dá 503", async () => {
+  await comServidorEnvio("sem_whatsapp", async (post) => assert.equal(await post({ numero: "5511988887777", texto: "x" }), 404));
+  await comServidorEnvio("desconectado", async (post) => assert.equal(await post({ numero: "5511988887777", texto: "x" }), 503));
+});
+test("envio: só existe POST /enviar", () => comServidorEnvio("ok", async (post) => assert.equal(await post({}, "segredo-do-bot", "/outra"), 404)));

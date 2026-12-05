@@ -2,6 +2,7 @@
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
+import { readdirSync } from "node:fs";
 import { NetlifyDB } from "@netlify/database-dev";
 
 let banco, base, servidor;
@@ -14,7 +15,8 @@ before(async () => {
   process.env.PORTA = "0"; // porta livre qualquer
   const { migrar } = await import("../scripts/migrar.mjs");
   const aplicadas = await migrar({ log: () => {} });
-  assert.equal(aplicadas.length, 3);
+  const total = readdirSync(new URL("../netlify/database/migrations", import.meta.url)).filter((f) => f.endsWith(".sql")).length;
+  assert.equal(aplicadas.length, total);
   assert.deepEqual(await migrar({ log: () => {} }), [], "rodar de novo não repete nada");
   ({ servidor } = await import("../servidor.mjs"));
   if (!servidor.listening) await new Promise((ok) => servidor.once("listening", ok));

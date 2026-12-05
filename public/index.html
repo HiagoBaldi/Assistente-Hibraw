@@ -210,11 +210,12 @@ button,input,select,textarea{font:inherit;color:inherit}
 .auth-form{display:flex;flex-direction:column;gap:12px}
 .auth-acoes{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .auth-nota{font-size:13px;margin:0}
+.whats-linha{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.whats-linha input{flex:1 1 100%}
 .link-box{display:flex;gap:8px}.link-box input{flex:1;min-width:0}
 .aud{max-height:420px;overflow:auto}
 .auth input[readonly],#main .fld input[readonly]{background:var(--soft);color:var(--muted)}
 .sem-sessao nav,.sem-sessao #tema{display:none}.sem-sessao .brand{visibility:hidden}
-.auth-marca-voo{position:fixed;margin:0;z-index:60;transform-origin:0 0;pointer-events:none}.sem-sessao .shell{grid-template-columns:minmax(0,1fr)}
+.auth-marca-voo{position:fixed;margin:0;z-index:60;transform-origin:0 0;pointer-events:none}body.sem-sessao .shell,body.sem-sessao .shell.nav-fechada{grid-template-columns:minmax(0,1fr)}
 .brand-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:10px;font:700 21px/1 var(--f-display);letter-spacing:.08em;text-transform:uppercase}
 .sp{flex:1}

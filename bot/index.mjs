@@ -5,6 +5,7 @@
 //   BOT_MODO          "voce" (padrão: seu número, conversa "Você") ou "numero" (número só do bot, atende todo mundo)
 //   BOT_NUMERO        seu número com país e DDD, só dígitos (para gerar o código de pareamento)
 //   AUTH_DIR          pasta onde a sessão do WhatsApp fica salva (num volume persistente). Padrão: ./auth
+//   BOT_ENVIO_PORTA   porta local (só 127.0.0.1) por onde o Hibraw manda o código de verificação. Padrão: 8081; 0 desliga
 import * as B from "baileys";
 import pino from "pino";
 // O Baileys 6 é CommonJS: dependendo do Node, as funções vêm direto ou dentro de "default".
@@ -12,6 +13,7 @@ const L = B.makeWASocket ? B : B.default;
 const makeWASocket = L.makeWASocket || L.default;
 const { DisconnectReason, useMultiFileAuthState, fetchLatestBaileysVersion } = L;
 import { MARCA, deveResponder, perguntarHibraw } from "./regras.mjs";
+import { criarServidorEnvio } from "./envio.mjs";
 
 const { HIBRAW_URL, HIBRAW_BOT_TOKEN, BOT_NUMERO } = process.env;
 const MODO = process.env.BOT_MODO === "numero" ? "numero" : "voce";
@@ -21,11 +23,14 @@ for (const [k, v] of Object.entries({ HIBRAW_URL, HIBRAW_BOT_TOKEN })) if (!v) {
 const enviadas = new Set(); // ids das respostas do bot (para não responder a si mesmo)
 const lembrar = (id) => { enviadas.add(id); if (enviadas.size > 500) enviadas.delete(enviadas.values().next().value); };
 
+let sockAtual = null, conectado = false; // conexão atual (muda a cada reconexão)
+
 async function iniciar() {
   const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
   const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
   const sock = makeWASocket({ auth: state, version, logger: pino({ level: "warn" }), markOnlineOnConnect: false, syncFullHistory: false });
   sock.ev.on("creds.update", saveCreds);
+  sockAtual = sock; conectado = false;
 
   // Primeira vez: gera um código de 8 letras para digitar no celular (Dispositivos conectados > Conectar com número).
   if (!sock.authState.creds.registered) {
@@ -39,6 +44,8 @@ async function iniciar() {
   }
 
   sock.ev.on("connection.update", ({ connection, lastDisconnect }) => {
+    if (connection === "open") conectado = true;
+    if (connection === "close") conectado = false;
     if (connection === "open") console.log(MODO === "numero" ? "Conectado ao WhatsApp. Atendendo as conversas individuais deste número." : "Conectado ao WhatsApp. Mande mensagens na conversa \"Você\".");
     if (connection === "close") {
       const codigo = lastDisconnect?.error?.output?.statusCode;
@@ -64,6 +71,20 @@ async function iniciar() {
       }
     }
   });
+}
+
+// O Hibraw pede para mandar uma mensagem (código de verificação). Confere antes se o número tem WhatsApp.
+async function enviar(numero, texto) {
+  if (!sockAtual || !conectado) return "desconectado";
+  const [r] = await sockAtual.onWhatsApp(numero + "@s.whatsapp.net");
+  if (!r?.exists) return "sem_whatsapp";
+  const m = await sockAtual.sendMessage(r.jid, { text: MARCA + texto });
+  if (m?.key?.id) lembrar(m.key.id);
+  return "ok";
+}
+const PORTA_ENVIO = Number(process.env.BOT_ENVIO_PORTA ?? 8081);
+if (PORTA_ENVIO > 0) {
+  criarServidorEnvio({ token: HIBRAW_BOT_TOKEN, enviar }).listen(PORTA_ENVIO, "127.0.0.1", () => console.log(`Porta de envio pronta em http://127.0.0.1:${PORTA_ENVIO}`));
 }
 
 iniciar();

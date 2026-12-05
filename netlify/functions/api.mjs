@@ -13,7 +13,10 @@
 //   GET  /api/fatias/:id          -> { v, versao } ou 404
 //   PUT  /api/fatias/:id          { v, versao } -> { versao } | 409 { v, versao } | 400 { erro }
 //   POST /api/senha               { atual, nova }
-//   PUT  /api/perfil              { nome, whatsapp }
+//   PUT  /api/perfil              { nome, whatsapp }  (com a confirmação ligada, só { nome })
+// Confirmação do WhatsApp (ligada com HIBRAW_BOT_ENVIO_URL; sem ela, nada acima funciona):
+//   POST /api/whatsapp/codigo     { numero }  -> o número do Hibraw manda um código de 6 dígitos
+//   POST /api/whatsapp/confirmar  { codigo }  -> { usuario } (o número passa a ser da conta)
 // Só administrador (para os outros, 404). O admin NUNCA vê fatias de outra pessoa:
 //   GET  /api/admin/usuarios | POST /api/admin/usuarios { nome, email, papel }
 //   POST /api/admin/usuarios/:id/link   (novo link de senha, mostrado uma vez)
@@ -21,13 +24,15 @@
 //   GET  /api/admin/auditoria | GET/PUT /api/admin/ajustes { cadastroAberto }
 import { dadosDo } from "../lib/dados.mjs";
 import {
-  adminsAtivos, atualizarPerfil, auditar, bloqueado, concluirPrimeiroAcesso, cookieApagar, cookieSessao,
+  adminsAtivos, atualizarNome, atualizarPerfil, auditar, bloqueado, concluirPrimeiroAcesso, cookieApagar, cookieSessao,
   criarSessao, criarTokenSenha, criarUsuario, csrfOk, definirAtivo, definirSenha, encerrarSessao, encerrarSessoesDo,
   gravarAjuste, iguais, lerAjuste, lerAuditoria, limparFalhas, listarUsuarios, nomeValido, normEmail, origemOk,
   precisaPrimeiroAcesso, registrarFalha, senhaHashDe, sessaoDe, usarTokenSenha, usuarioPorEmail, usuarioPorId,
   verTokenSenha, whatsappEmUso,
 } from "../lib/auth.mjs";
 import { conferirFalso, conferirSenha, gerarHash, problemaDaSenha } from "../lib/senhas.mjs";
+import { confirmarCodigo, exigeWhatsapp, numeroDeOutraConta, numeroValido, pedirCodigo } from "../lib/verificacao.mjs";
+import { variantes } from "../lib/numeros.mjs";
 
 const json = (dados, status = 200, extra = {}) =>
   new Response(JSON.stringify(dados), { status, headers: { "content-type": "application/json", "cache-control": "no-store", ...extra } });
@@ -43,7 +48,7 @@ async function corpoDe(req) {
 }
 const texto = (v, max = 200) => (typeof v === "string" ? v.slice(0, max) : "");
 const ipDe = (req, context) => context?.ip || req.headers.get("x-nf-client-connection-ip") || "desconhecido";
-const publico = (u) => ({ id: u.id, nome: u.nome, email: u.email, papel: u.papel, whatsapp: u.whatsapp || "" });
+const publico = (u) => ({ id: u.id, nome: u.nome, email: u.email, papel: u.papel, whatsapp: u.whatsapp || "", whatsappVerificado: !!u.whatsappVerificado });
 
 export default async (req, context) => {
   const url = new URL(req.url);
@@ -59,7 +64,7 @@ export default async (req, context) => {
     /* ---------- sem login ---------- */
     if (rota("GET", "sessao")) {
       const s = await sessaoDe(req);
-      if (s) return json({ usuario: publico(s.usuario), csrf: s.csrf });
+      if (s) return json({ usuario: publico(s.usuario), csrf: s.csrf, exigeWhatsapp: exigeWhatsapp() });
       return json({ erro: "sessao", primeiroAcesso: await precisaPrimeiroAcesso(), cadastroAberto: (await lerAjuste("cadastro_aberto", false)) === true }, 401);
     }
 
@@ -151,6 +156,30 @@ export default async (req, context) => {
     if (muda && !csrfOk(s, req)) return json({ erro: "csrf" }, 403);
     const eu = s.usuario, dados = dadosDo(eu.id);
 
+    /* ---------- confirmação do WhatsApp (obrigatória quando o bot está configurado) ---------- */
+    if (rota("POST", "whatsapp", "codigo")) {
+      if (!exigeWhatsapp()) return naoEncontrado();
+      const c = await corpoDe(req);
+      const numero = texto(c?.numero, 30).replace(/\D/g, "");
+      if (!numeroValido(numero)) return json({ erro: "dados", mensagem: "Use o número com DDI e DDD, só dígitos (ex.: 5511999998888)." }, 400);
+      if (eu.whatsappVerificado && variantes(eu.whatsapp).has(numero)) return json({ erro: "dados", mensagem: "Esse já é o seu número confirmado." }, 400);
+      if (await numeroDeOutraConta(numero, eu.id)) return json({ erro: "em_uso", mensagem: "Esse número já foi confirmado por outra conta." }, 409);
+      const r = await pedirCodigo(eu.id, numero);
+      if (r.erro) return json(r, r.erro === "espera" || r.erro === "limite" ? 429 : r.erro === "sem_whatsapp" ? 400 : 503);
+      await auditar({ ator: eu.id, acao: "whatsapp_codigo_enviado", alvo: eu.id, ip });
+      return json(r);
+    }
+    if (rota("POST", "whatsapp", "confirmar")) {
+      if (!exigeWhatsapp()) return naoEncontrado();
+      const c = await corpoDe(req);
+      const r = await confirmarCodigo(eu.id, texto(c?.codigo, 12).replace(/\D/g, ""));
+      if (r.erro) return json(r, r.erro === "em_uso" ? 409 : 400);
+      await auditar({ ator: eu.id, acao: "whatsapp_confirmado", alvo: eu.id, ip });
+      return json({ usuario: publico({ ...eu, whatsapp: r.numero, whatsappVerificado: true }) });
+    }
+    // Sem WhatsApp confirmado não passa daqui: nem ler nem gravar dados, nem área de administração.
+    if (exigeWhatsapp() && !eu.whatsappVerificado) return json({ erro: "whatsapp", mensagem: "Confirme seu WhatsApp para continuar." }, 403);
+
     if (rota("GET", "dados")) return json({ fatias: await dados.lerTudo(), usuario: publico(eu) });
 
     if (rota("GET", "fatias", "*")) {
@@ -185,9 +214,15 @@ export default async (req, context) => {
 
     if (rota("PUT", "perfil")) {
       const c = await corpoDe(req);
-      const nome = nomeValido(c?.nome), whats = texto(c?.whatsapp, 30).replace(/\D/g, "");
+      const nome = nomeValido(c?.nome);
       if (!nome) return json({ erro: "dados", mensagem: "Informe seu nome." }, 400);
-      if (whats && (whats.length < 10 || whats.length > 15)) return json({ erro: "dados", mensagem: "Use o número com DDI e DDD, só dígitos (ex.: 5511999998888)." }, 400);
+      // Com a confirmação ligada, o número só muda pelo código (POST /api/whatsapp/codigo): aqui ele é ignorado.
+      if (exigeWhatsapp()) {
+        await atualizarNome(eu.id, nome);
+        return json({ usuario: publico({ ...eu, nome }) });
+      }
+      const whats = texto(c?.whatsapp, 30).replace(/\D/g, "");
+      if (whats && !numeroValido(whats)) return json({ erro: "dados", mensagem: "Use o número com DDI e DDD, só dígitos (ex.: 5511999998888)." }, 400);
       if (whats && (await whatsappEmUso(whats, eu.id))) return json({ erro: "dados", mensagem: "Esse número já está ligado a outra conta." }, 409);
       await atualizarPerfil(eu.id, { nome, whatsapp: whats });
       return json({ usuario: publico({ ...eu, nome, whatsapp: whats }) });
@@ -251,5 +286,5 @@ export default async (req, context) => {
   }
 };
 
-export const config = { path: ["/api/sessao", "/api/entrar", "/api/sair", "/api/cadastro", "/api/primeiro-acesso", "/api/link/*", "/api/dados", "/api/fatias/*", "/api/senha", "/api/perfil", "/api/admin/*"] };
+export const config = { path: ["/api/sessao", "/api/entrar", "/api/sair", "/api/cadastro", "/api/primeiro-acesso", "/api/link/*", "/api/dados", "/api/fatias/*", "/api/senha", "/api/perfil", "/api/whatsapp/*", "/api/admin/*"] };
 

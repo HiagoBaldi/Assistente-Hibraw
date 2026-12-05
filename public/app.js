@@ -118,8 +118,8 @@ async function api(metodo,caminho,corpo){
 // Mensagem de erro clara para cada resposta do servidor.
 function erroApi(r,padrao){
   if(r.status===0)return MSG_SEM_REDE;
-  if(r.status===429)return MSG_BLOQUEIO;
   if(r.json&&r.json.mensagem)return r.json.mensagem;
+  if(r.status===429)return MSG_BLOQUEIO;
   if(r.status===401)return 'Sua sessão terminou. Entre de novo.';
   return padrao||('Não deu certo (erro '+r.status+'). Tente de novo.');
 }
@@ -246,6 +246,33 @@ async function telaLink(token){
   });
   return r.ir?{}:{msg:convite?'Senha criada. Entre com seu e-mail e a nova senha.':'Nova senha definida. Entre com ela.',email:r.email};
 }
+// Confirmação do WhatsApp (obrigatória quando o servidor tem o bot): número -> código de 6 números.
+const fmtWhats=n=>{const d=String(n||'').replace(/\D/g,'');return d.length>=12?`+${d.slice(0,2)} ${d.slice(2,4)} ${d.slice(4,-4)}-${d.slice(-4)}`:d};
+const CAMPO_WHATS=(id)=>campoAuth(id,'Seu WhatsApp','tel','tel',`inputmode="numeric" placeholder="5511999998888" maxlength="20" aria-describedby="${id}-dica"`)+`<small class="muted" id="${id}-dica">Com DDI (55 no Brasil) e DDD, só números.</small>`;
+async function telaWhatsapp(u){
+  let numero=String(u.whatsapp||''),msg='',passo='numero';
+  for(;;){
+    if(passo==='numero'){
+      telaAuth('Confirme seu WhatsApp','Para proteger sua conta, o número do Hibraw manda um código de verificação para o seu WhatsApp. É por esse número também que você vai lançar gastos e receitas pelo WhatsApp.',
+        CAMPO_WHATS('wz-num'),'Enviar código','<button type="button" class="btn ghost" data-ir="sair">Sair</button>');
+      if(numero)$('#wz-num').value=numero;
+      if(msg)$('#auth-err').textContent=msg;msg='';
+      const r=await esperarAuth(async()=>{numero=$('#wz-num').value.replace(/\D/g,'');const x=await api('POST','whatsapp/codigo',{numero});return x.ok?{}:erroApi(x)});
+      if(r.ir==='sair')return r;
+      passo='codigo';continue;
+    }
+    telaAuth('Digite o código',`Mandamos um código de 6 números para <b>${esc(fmtWhats(numero))}</b> no WhatsApp. Ele vale 10 minutos.`,
+      campoAuth('wz-cod','Código de verificação','text','one-time-code','inputmode="numeric" maxlength="6" spellcheck="false"'),'Confirmar',
+      '<button type="button" class="btn ghost" data-ir="reenviar">Reenviar código</button><button type="button" class="btn ghost" data-ir="numero">Trocar número</button>');
+    if(msg){$('#auth-err').textContent=msg;if(/enviado/i.test(msg))$('#auth-err').classList.add('ok')}msg='';
+    const r=await esperarAuth(async()=>{
+      const codigo=$('#wz-cod').value.replace(/\D/g,'');if(codigo.length!==6)return 'O código tem 6 números.';
+      const x=await api('POST','whatsapp/confirmar',{codigo});return x.ok?x.json:erroApi(x)});
+    if(r.ir==='numero'){passo='numero';continue}
+    if(r.ir==='reenviar'){const x=await api('POST','whatsapp/codigo',{numero});msg=x.ok?'Novo código enviado.':erroApi(x);continue}
+    return {ok:true,usuario:r.usuario};
+  }
+}
 function mesclar(id,local,serv,base){
   // Junta o que outra fonte (WhatsApp, outro aparelho) gravou com o que foi alterado aqui.
   if(!Array.isArray(local)||!Array.isArray(serv))return local;
@@ -276,7 +303,12 @@ const Store={col:null,modo:'navegador',mapa:{},csrf:'',usuario:null,sessaoCaiu:f
         continue; // entrou (ou voltou): confere a sessão de novo
       }
       if(!s.ok){await semConexao();continue}
-      this.csrf=s.json.csrf;this.usuario=s.json.usuario;
+      this.csrf=s.json.csrf;this.usuario=s.json.usuario;this.exigeWhatsapp=!!s.json.exigeWhatsapp;
+      if(this.exigeWhatsapp&&!this.usuario.whatsappVerificado){ // antes de qualquer dado: confirmar o WhatsApp
+        const r=await telaWhatsapp(this.usuario);
+        if(r.ir==='sair'){await api('POST','sair',{});this.csrf='';}
+        continue;
+      }
       const d=await api('GET','dados');
       if(d.status===401){msg='Sua sessão terminou. Entre de novo.';continue}
       if(!d.ok){await semConexao();continue}
@@ -1531,7 +1563,8 @@ V.conta=()=>{const u=Store.usuario||{};return `<div class="head"><h1>Minha conta
   <div class="grid2"><section class="card"><h2>Seu perfil</h2><form id="form-perfil" class="auth-form" novalidate>
     <label class="fld"><span>Nome</span><input id="pf-nome" value="${esc(u.nome||'')}" maxlength="80" autocomplete="name" required></label>
     <label class="fld"><span>E-mail (usado para entrar)</span><input value="${esc(u.email||'')}" readonly aria-readonly="true"></label>
-    <label class="fld"><span>WhatsApp</span><input id="pf-whats" inputmode="numeric" autocomplete="tel" placeholder="5511999998888" value="${esc(u.whatsapp||'')}" aria-describedby="pf-whats-dica"><small id="pf-whats-dica">Com DDI e DDD, só números. As mensagens que chegarem deste número entram na sua conta.</small></label>
+    ${Store.exigeWhatsapp?`<div class="fld"><span>WhatsApp</span><div class="whats-linha"><input value="${esc(fmtWhats(u.whatsapp))}" readonly aria-readonly="true" aria-label="WhatsApp confirmado"><span class="pill ok">Confirmado</span><button type="button" class="btn sm" data-a="trocarWhats">Trocar número</button></div><small>As mensagens que chegarem deste número entram na sua conta. Para trocar, o número novo recebe um código.</small></div>`
+    :`<label class="fld"><span>WhatsApp</span><input id="pf-whats" inputmode="numeric" autocomplete="tel" placeholder="5511999998888" value="${esc(u.whatsapp||'')}" aria-describedby="pf-whats-dica"><small id="pf-whats-dica">Com DDI e DDD, só números. As mensagens que chegarem deste número entram na sua conta.</small></label>`}
     <p class="err" id="pf-err" role="alert"></p><div><button type="submit" class="btn pri" id="pf-btn">Salvar perfil</button></div></form></section>
   <section class="card"><h2>Trocar senha</h2><form id="form-senha" class="auth-form" novalidate>
     <input type="email" autocomplete="username" value="${esc(u.email||'')}" hidden>
@@ -1586,6 +1619,25 @@ function mostrarLink(d,nome){
     <p><b>Ele não aparece de novo.</b> Se perder, gere outro: o anterior deixa de valer.</p>
     <div class="link-box"><input id="lk-copiar" readonly value="${esc(d.link)}" aria-label="Link para ${esc(nome)}"><button type="button" class="btn" data-a="copiarLink">Copiar</button></div>`);
   $('#lk-copiar').select();
+}
+// Trocar o WhatsApp em Minha conta: o número novo só vale depois do código (o antigo continua até lá).
+async function trocaWhatsEnviar(o){
+  const numero=String(o.numero||'').replace(/\D/g,'');
+  const r=await api('POST','whatsapp/codigo',{numero});
+  if(!r.ok){A.trocarWhats(null,o);$('#f-err').textContent=erroApi(r);return}
+  trocaWhatsCodigo(numero,'');
+}
+function trocaWhatsCodigo(numero,erro){
+  abrirForm({titulo:'Digite o código',botao:'Confirmar',campos:[{k:'codigo',l:'Código de verificação',req:true}],
+    aoAbrir(){const i=$('#f-codigo');i.setAttribute('inputmode','numeric');i.setAttribute('autocomplete','one-time-code');i.maxLength=6;
+      $('#f-err').insertAdjacentHTML('beforebegin',`<p class="muted">Mandamos um código de 6 números para <b>${esc(fmtWhats(numero))}</b> no WhatsApp. Ele vale 10 minutos.</p>`);if(erro)$('#f-err').textContent=erro},
+    salvar(o){const c=o.codigo.replace(/\D/g,'');if(c.length!==6)return 'O código tem 6 números.';trocaWhatsConfirmar(numero,c)}});
+}
+async function trocaWhatsConfirmar(numero,codigo){
+  const r=await api('POST','whatsapp/confirmar',{codigo});
+  if(!r.ok){trocaWhatsCodigo(numero,erroApi(r));return}
+  Store.usuario=r.json.usuario;cabecalhoUsuario();render();
+  avisar('WhatsApp confirmado','Pronto: as mensagens de '+fmtWhats(numero)+' agora entram na sua conta.');
 }
 async function admCriar(o){
   const r=await api('POST','admin/usuarios',{nome:o.nome,email:o.email,papel:o.papel});
@@ -1856,7 +1908,8 @@ const A={
   excluirForm(){if(F&&F.excluir){F.excluir();fechar();render()}},
   async salvarPerfil(){
     const err=$('#pf-err'),b=$('#pf-btn');err.className='err';err.textContent='';b.disabled=true;
-    const r=await api('PUT','perfil',{nome:$('#pf-nome').value.trim(),whatsapp:$('#pf-whats').value.trim()});b.disabled=false;
+    const corpo={nome:$('#pf-nome').value.trim()};if($('#pf-whats'))corpo.whatsapp=$('#pf-whats').value.trim();
+    const r=await api('PUT','perfil',corpo);b.disabled=false;
     if(!r.ok){err.textContent=erroApi(r);return}
     Store.usuario=r.json.usuario;cabecalhoUsuario();err.classList.add('ok');err.textContent='Perfil salvo.';
   },
@@ -1870,6 +1923,10 @@ const A={
     if(!r.ok){err.textContent=erroApi(r);(r.json.erro==='atual'?$('#ts-atual'):$('#ts-nova')).focus();return}
     ['#ts-atual','#ts-nova','#ts-nova2'].forEach(s=>$(s).value='');err.classList.add('ok');err.textContent='Senha trocada. Os outros aparelhos em que você estava conectado foram desconectados.';
   },
+  trocarWhats(el,valores){abrirForm({titulo:'Trocar o WhatsApp',botao:'Enviar código',valores:valores||{},
+    campos:[{k:'numero',l:'Número novo (DDI + DDD, só números)',t:'tel',req:true}],
+    aoAbrir(){$('#f-numero').setAttribute('inputmode','numeric');$('#f-numero').placeholder='5511999998888'},
+    salvar(o){if(!/^\d{10,15}$/.test(o.numero.replace(/\D/g,'')))return 'Use o número com DDI e DDD, só números (ex.: 5511999998888).';trocaWhatsEnviar(o)}})},
   admRecarregar(){U.adm=null;render()},
   admNovo(el,valores){abrirForm({titulo:'Novo usuário',valores:valores||{papel:'usuario'},botao:'Criar e gerar convite',
     campos:[{k:'nome',l:'Nome',req:true},{k:'email',l:'E-mail',t:'email',req:true},{k:'papel',l:'Tipo de conta',t:'select',o:[{v:'usuario',t:'Usuário (só as próprias finanças)'},{v:'admin',t:'Administrador (também gerencia as contas)'}]}],
