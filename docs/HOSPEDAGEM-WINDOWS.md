@@ -51,6 +51,10 @@ Assim, nem o administrador consegue entrar nas finanças de outra pessoa só tro
 
 ## No servidor (segunda-feira)
 
+### Atalho: tudo de uma vez
+
+Com o projeto em `C:\Hibraw` e o Node.js instalado, clique com o botão direito em `C:\Hibraw\instalar-servidor.bat` → **Executar como administrador**. Ele faz os passos 2 a 6 abaixo: instala o PostgreSQL (abre o instalador), as dependências, cria o banco e o `.env` com senhas aleatórias, prepara as tabelas e liga o site. Pede só o número do chip do Hibraw e a senha do usuário `postgres`. No fim mostra a senha da instalação: anote. Pode rodar de novo; o que já estiver pronto ele pula. Depois siga do passo 7.
+
 Abra o **PowerShell como Administrador** (botão direito no menu Iniciar → *Terminal (Admin)*).
 
 ### 1. Instalar o Node.js
