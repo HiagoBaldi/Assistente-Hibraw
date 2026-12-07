@@ -203,7 +203,7 @@ Se o domínio apontava para o Netlify, a Cloudflare pede para substituir o regis
 | Reiniciar o site | `Stop-ScheduledTask -TaskName Hibraw`, depois `Start-ScheduledTask -TaskName Hibraw` |
 | Reiniciar o bot | o mesmo, com `'Hibraw - WhatsApp'` |
 | Fazer um backup agora | `powershell -ExecutionPolicy Bypass -File C:\Hibraw\scripts\windows\backup-banco.ps1` |
-| Atualizar o Hibraw | Substitua os arquivos (mantendo `.env`, `backups`, `logs` e `bot\auth`), rode `npm.cmd ci --omit=dev` e `npm.cmd run migrar`, depois reinicie o site e o bot |
+| Atualizar o Hibraw | Botão direito em `C:\Hibraw\atualizar-servidor.bat` → **Executar como administrador**. Ele baixa a versão nova do GitHub com o git, para o site e o bot, atualiza dependências e banco e liga tudo de novo. Precisa do git instalado (`winget install --id Git.Git -e`). Não edite arquivos do Hibraw à mão no servidor: o atualizador para se encontrar mudanças. |
 
 ### Restaurar um backup do banco
 
