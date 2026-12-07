@@ -128,3 +128,7 @@ netlify database migrations apply    # cria as tabelas no banco local
 ```
 
 Crie um `.env` com valores de teste (`HIBRAW_SENHA`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_NUMEROS`). Sem `WHATSAPP_TOKEN`, o webhook não envia mensagens e devolve as respostas no corpo da requisição, para conferência.
+
+## Servidor próprio (Windows)
+
+O guia completo está em [docs/HOSPEDAGEM-WINDOWS.md](docs/HOSPEDAGEM-WINDOWS.md). No servidor, o Hibraw se atualiza sozinho: a cada 5 minutos a tarefa "Hibraw - atualizar" confere o ramo `feature/multi-user` no GitHub e, se houver versão nova, aplica e religa o site e o bot. Ou seja, o que entrar nesse ramo vai para o ar em poucos minutos.
