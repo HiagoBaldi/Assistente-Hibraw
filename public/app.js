@@ -154,19 +154,61 @@ const ARTE_AUTH=`<aside class="auth-arte" aria-hidden="true">
 const MARCA_AUTH=()=>`<div class="auth-marca"><svg class="auth-logo" viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="auth-tile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7cd6f2"/><stop offset=".6" stop-color="#3d74e0"/><stop offset="1" stop-color="#1f3b8c"/></linearGradient></defs><rect x="8" y="8" width="184" height="184" rx="46" fill="url(#auth-tile)"/><path d="M46 48 V154 H158" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><polyline points="62,78 84,130 104,98 124,130 150,66" fill="none" stroke="#fff" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/><circle cx="150" cy="66" r="12" fill="#fff"/></svg><span class="auth-marca-txt"><span class="auth-nome" role="img" aria-label="HIBRAW">HIBRA${W_GRAFICO}</span><small class="slogan">Organização que transforma.</small></span></div>`;
 // Depois de entrar, o logo do formulário desliza até o lugar dele no topo da página (em vez de sumir).
 // Chamar antes do render(): copia o logo onde ele está; a função devolvida faz o voo depois do render().
+// O quadrado e o nome voam separados, cada um até a sua peça no topo (com o menu aberto o topo mostra só o nome,
+// então o quadrado encolhe e se funde no começo do nome). O trajeto é uma curva suave: o movimento na horizontal
+// e o na vertical usam acelerações diferentes. No fim a cópia está exatamente sobre o original e só se dissolve.
 function vooDaMarca(){
   const orig=document.querySelector('.auth-marca');
   if(!orig||matchMedia('(prefers-reduced-motion: reduce)').matches||!orig.animate)return null;
-  const de=orig.getBoundingClientRect(),copia=orig.cloneNode(true);
-  copia.setAttribute('aria-hidden','true');copia.classList.add('auth-marca-voo');
-  Object.assign(copia.style,{left:de.left+'px',top:de.top+'px',width:de.width+'px'});
-  document.body.appendChild(copia);
+  const logo=orig.querySelector('.auth-logo'),txt=orig.querySelector('.auth-marca-txt'),nome=orig.querySelector('.auth-nome');
+  if(!logo||!txt||!nome)return null;
+  const rLogo=logo.getBoundingClientRect(),rTxt=txt.getBoundingClientRect(),rNome=nome.getBoundingClientRect();
+  // Cada peça: um invólucro fixo que anda na horizontal, com outro dentro que anda na vertical e muda de tamanho.
+  const peca=(el,r,origem)=>{
+    const fora=document.createElement('div'),dentro=document.createElement('div'),c=el.cloneNode(true);
+    fora.className='auth-marca-voo';fora.setAttribute('aria-hidden','true');
+    Object.assign(fora.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});
+    dentro.style.transformOrigin=origem;c.style.margin='0';
+    dentro.appendChild(c);fora.appendChild(dentro);document.body.appendChild(fora);
+    return{fora,dentro};
+  };
+  const pLogo=peca(logo,rLogo,'0 0'),pTxt=peca(txt,rTxt,`${rNome.left-rTxt.left}px ${rNome.top-rTxt.top}px`);
+  const visivel=el=>{if(!el)return false;const r=el.getBoundingClientRect(),s=getComputedStyle(el);return r.width>4&&+s.opacity>.5};
   return()=>{
-    const alvo=document.querySelector('.brand');if(!alvo){copia.remove();return}
-    const para=alvo.getBoundingClientRect(),k=para.height/de.height,fim=`translate(${para.left-de.left}px,${para.top-de.top}px) scale(${k})`;
-    alvo.style.visibility='hidden';
-    const a=copia.animate([{transform:'none'},{transform:fim}],{duration:750,easing:'cubic-bezier(.65,0,.35,1)',fill:'forwards'});
-    a.onfinish=()=>{alvo.style.visibility='';copia.animate([{opacity:1},{opacity:0}],{duration:180,fill:'forwards'}).onfinish=()=>copia.remove()};
+    const marca=document.querySelector('.brand'),alvoLogo=marca&&marca.querySelector('svg.logo'),alvoTxt=marca&&marca.querySelector('.brand-txt'),
+      alvoNome=alvoTxt&&alvoTxt.firstElementChild;
+    if(!marca){pLogo.fora.remove();pTxt.fora.remove();return}
+    marca.style.visibility='hidden';
+    const T=900,X='cubic-bezier(.6,0,.3,1)',Y='cubic-bezier(.3,0,.25,1)',fim=[];
+    const voar=(p,dx,dy,k,some)=>{
+      const o={duration:T,fill:'forwards'};
+      fim.push(p.fora.animate([{transform:'translateX(0)'},{transform:`translateX(${dx}px)`}],{...o,easing:X}).finished);
+      const quadros=[{transform:'translateY(0) scale(1)',opacity:1},{transform:`translateY(${dy}px) scale(${k})`,opacity:some?0:1}];
+      if(some)quadros.splice(1,0,{offset:.45,opacity:1});
+      fim.push(p.dentro.animate(quadros,{...o,easing:Y}).finished);
+    };
+    const nomeNoTopo=visivel(alvoTxt)&&alvoNome,logoNoTopo=visivel(alvoLogo);
+    let kTxt=1,destTxt=null;
+    if(nomeNoTopo){
+      const r=alvoNome.getBoundingClientRect();kTxt=r.height/rNome.height;destTxt={x:r.left,y:r.top};
+      voar(pTxt,r.left-rNome.left,r.top-rNome.top,kTxt,false);
+    }
+    if(logoNoTopo){
+      const r=alvoLogo.getBoundingClientRect();
+      voar(pLogo,r.left-rLogo.left,r.top-rLogo.top,r.height/rLogo.height,false);
+      if(!nomeNoTopo)voar(pTxt,r.left-rNome.left,r.top-rNome.top,.4,true); // menu fechado: o nome se recolhe no quadrado
+    }else if(destTxt){
+      // Menu aberto: o quadrado acompanha o nome, encolhendo, e some ao encostar no começo dele.
+      const k=.5*kTxt,lado=rLogo.height*k;
+      voar(pLogo,destTxt.x-lado-rLogo.left,destTxt.y+(rNome.height*kTxt-lado)/2-rLogo.top,k,true);
+    }else{pLogo.fora.remove();pTxt.fora.remove();marca.style.visibility='';return}
+    // O resto da página aparece com calma enquanto a logo voa, em vez de surgir de uma vez.
+    document.querySelectorAll('main,nav').forEach(el=>el.animate([{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],
+      {duration:520,delay:220,easing:'cubic-bezier(.2,.7,.3,1)',fill:'backwards'}));
+    Promise.all(fim).then(()=>{
+      marca.style.visibility='';
+      [pLogo,pTxt].forEach(p=>p.fora.animate([{opacity:1},{opacity:0}],{duration:240,easing:'ease-out',fill:'forwards'}).onfinish=()=>p.fora.remove());
+    });
   };
 }
 // Tela de entrada/cadastro: o painel ilustrado ao lado do formulário.
