@@ -3,6 +3,7 @@
 #   "Hibraw"                     -> liga o site ao iniciar o computador, mesmo sem ninguém logado
 #   "Hibraw - backup do banco"   -> backup diário do banco às 3h
 #   "Hibraw - WhatsApp"          -> liga o bot do WhatsApp (só se o número já foi pareado)
+#   "Hibraw - atualizar"         -> a cada 5 min confere o GitHub e aplica a versão nova sozinho (atualizar.ps1)
 # Rodar de novo apenas atualiza as tarefas. Para remover uma:
 #   Unregister-ScheduledTask -TaskName 'Hibraw' -Confirm:$false
 #
@@ -48,6 +49,17 @@ $acaoBackup = New-ScheduledTaskAction -Execute $ps -WorkingDirectory $raiz `
 Register-ScheduledTask -TaskName 'Hibraw - backup do banco' -Action $acaoBackup -Trigger (New-ScheduledTaskTrigger -Daily -At 3am) `
     -Principal $conta -Settings (New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries) `
     -Description 'Backup diario do banco do Hibraw' -Force | Out-Null
+
+# Atualização automática: a cada 5 minutos confere o GitHub e, se houver versão nova, aplica e religa (atualizar.ps1 -Auto).
+# Roda como Sistema, porque precisa parar e ligar as outras tarefas e gravar na pasta do projeto.
+$acaoAtualizar = New-ScheduledTaskAction -Execute $ps -WorkingDirectory $raiz `
+    -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$raiz\scripts\windows\atualizar.ps1`" -Auto"
+$gatilhoAtualizar = New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 5)
+$ajustesAtualizar = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
+    -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
+Register-ScheduledTask -TaskName 'Hibraw - atualizar' -Action $acaoAtualizar -Trigger $gatilhoAtualizar `
+    -Principal (New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -LogonType ServiceAccount -RunLevel Highest) `
+    -Settings $ajustesAtualizar -Description 'Atualiza o Hibraw pelo GitHub (ramo feature/multi-user) a cada 5 minutos' -Force | Out-Null
 
 Stop-ScheduledTask -TaskName 'Hibraw' -ErrorAction SilentlyContinue
 Start-ScheduledTask -TaskName 'Hibraw'
