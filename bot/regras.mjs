@@ -84,3 +84,11 @@ export async function perguntarHibraw(msg, eu, { url, token, fetchFn = fetch, mo
   const d = await r.json();
   return d.repetida ? null : String(d.resposta || "");
 }
+
+// Número do Brasil (55 + DDD + 8 ou 9 dígitos): o WhatsApp pode conhecer a conta com ou sem o 9 na frente.
+export function variantesNumero(numero) {
+  const n = String(numero).replace(/\D/g, ""), lista = [n];
+  const m = n.match(/^55(\d{2})(\d{8,9})$/);
+  if (m) lista.push(m[2].length === 9 && m[2][0] === "9" ? `55${m[1]}${m[2].slice(1)}` : m[2].length === 8 ? `55${m[1]}9${m[2]}` : n);
+  return [...new Set(lista)];
+}

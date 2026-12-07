@@ -110,3 +110,10 @@ test("número próprio: aviso de número sem conta sai no máximo a cada 6 h (se
   assert.equal(await perguntarHibraw(deOutro({ chat: "5521900001111@s.whatsapp.net" }), eu, opc(t0 + 60_000)), AVISO_SEM_CONTA, "outro número recebe");
   assert.equal(await perguntarHibraw(deOutro({ id: "A3" }), eu, opc(t0 + INTERVALO_AVISO_MS + 1)), AVISO_SEM_CONTA, "depois de 6 h avisa de novo");
 });
+
+import { variantesNumero } from "./regras.mjs";
+test("número do Brasil: tenta com e sem o 9", () => {
+  assert.deepEqual(variantesNumero("5527999998888"), ["5527999998888", "552799998888"]);
+  assert.deepEqual(variantesNumero("552799998888"), ["552799998888", "5527999998888"]);
+  assert.deepEqual(variantesNumero("14155550123"), ["14155550123"], "fora do Brasil, só o número");
+});

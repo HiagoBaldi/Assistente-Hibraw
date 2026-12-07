@@ -13,7 +13,7 @@ import pino from "pino";
 const L = B.makeWASocket ? B : B.default;
 const makeWASocket = L.makeWASocket || L.default;
 const { DisconnectReason, useMultiFileAuthState, fetchLatestBaileysVersion } = L;
-import { MARCA, deveResponder, perguntarHibraw } from "./regras.mjs";
+import { MARCA, deveResponder, perguntarHibraw, variantesNumero } from "./regras.mjs";
 import { criarServidorEnvio } from "./envio.mjs";
 import { criarHumano, lerConfig } from "./humano.mjs";
 
@@ -86,12 +86,28 @@ async function iniciar() {
 }
 
 // O Hibraw pede para mandar uma mensagem (código de verificação). Confere antes se o número tem WhatsApp.
+// O WhatsApp às vezes recusa a consulta ou o envio com "bad-request" para alguns números (contas no formato novo,
+// com id interno "lid", ou números do Brasil guardados com ou sem o 9). Então tenta os endereços possíveis, um por vez.
+const detalheErro = (e) => [e?.message, e?.output?.statusCode, e?.data && JSON.stringify(e.data).slice(0, 200)].filter(Boolean).join(" ");
 async function enviar(numero, texto) {
   if (!sockAtual || !conectado) return "desconectado";
-  const [r] = await sockAtual.onWhatsApp(numero + "@s.whatsapp.net");
-  if (!r?.exists) return "sem_whatsapp";
-  await humano.enviar(r.jid, texto, PREFIXO); // mesma fila e "digitando" das respostas
-  return "ok";
+  let achados = [];
+  for (const n of variantesNumero(numero)) {
+    try {
+      const lista = (await sockAtual.onWhatsApp(n + "@s.whatsapp.net")) || [];
+      achados.push(...lista.filter((r) => r?.exists));
+    } catch (e) { console.warn(`envio: consulta do número falhou (${detalheErro(e)})`); }
+    if (achados.length) break;
+  }
+  // Consulta falhou para todas as formas: tenta mandar direto para o número digitado.
+  const destinos = achados.length ? [...new Set(achados.flatMap((r) => [r.jid, r.lid].filter(Boolean)))] : [numero + "@s.whatsapp.net"];
+  let ultimo;
+  for (const jid of destinos) {
+    try { await humano.enviar(jid, texto, PREFIXO); return "ok"; } // mesma fila e "digitando" das respostas
+    catch (e) { ultimo = e; console.warn(`envio: falhou para um dos endereços (${detalheErro(e)}), tentando o próximo`); }
+  }
+  if (!achados.length && ultimo) return "sem_whatsapp";
+  throw ultimo || new Error("sem destino");
 }
 const PORTA_ENVIO = Number(process.env.BOT_ENVIO_PORTA ?? 8081);
 if (PORTA_ENVIO > 0) {
