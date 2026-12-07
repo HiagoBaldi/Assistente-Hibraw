@@ -1,4 +1,4 @@
-{
+﻿{
   "name": "hibraw-bot",
   "private": true,
   "type": "module",
@@ -6,7 +6,7 @@
   "engines": { "node": ">=20" },
   "scripts": {
     "start": "node index.mjs",
-    "test": "node --test teste.mjs"
+    "test": "node --test teste.mjs teste-humano.mjs"
   },
   "dependencies": {
     "baileys": "6.7.24",

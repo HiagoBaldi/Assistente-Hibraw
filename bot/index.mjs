@@ -6,6 +6,7 @@
 //   BOT_NUMERO        seu número com país e DDD, só dígitos (para gerar o código de pareamento)
 //   AUTH_DIR          pasta onde a sessão do WhatsApp fica salva (num volume persistente). Padrão: ./auth
 //   BOT_ENVIO_PORTA   porta local (só 127.0.0.1) por onde o Hibraw manda o código de verificação. Padrão: 8081; 0 desliga
+//   BOT_HUMANO, BOT_ONLINE, BOT_LIMITE_* e outras: jeito "humano" de responder (digitando, online, limites). Ver humano.mjs
 import * as B from "baileys";
 import pino from "pino";
 // O Baileys 6 é CommonJS: dependendo do Node, as funções vêm direto ou dentro de "default".
@@ -14,6 +15,7 @@ const makeWASocket = L.makeWASocket || L.default;
 const { DisconnectReason, useMultiFileAuthState, fetchLatestBaileysVersion } = L;
 import { MARCA, deveResponder, perguntarHibraw } from "./regras.mjs";
 import { criarServidorEnvio } from "./envio.mjs";
+import { criarHumano, lerConfig } from "./humano.mjs";
 
 const { HIBRAW_URL, HIBRAW_BOT_TOKEN, BOT_NUMERO } = process.env;
 const MODO = process.env.BOT_MODO === "numero" ? "numero" : "voce";
@@ -26,10 +28,17 @@ const lembrar = (id) => { enviadas.add(id); if (enviadas.size > 500) enviadas.de
 
 let sockAtual = null, conectado = false; // conexão atual (muda a cada reconexão)
 
+const CFG_HUMANO = lerConfig();
+const humano = criarHumano({
+  obterSock: () => (conectado ? sockAtual : null),
+  enviarTexto: async (sock, jid, texto) => { const m = await sock.sendMessage(jid, { text: texto }); if (m?.key?.id) lembrar(m.key.id); return m; },
+  cfg: CFG_HUMANO,
+});
+
 async function iniciar() {
   const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
   const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
-  const sock = makeWASocket({ auth: state, version, logger: pino({ level: "warn" }), markOnlineOnConnect: false, syncFullHistory: false });
+  const sock = makeWASocket({ auth: state, version, logger: pino({ level: "warn" }), markOnlineOnConnect: CFG_HUMANO.online === "sempre", syncFullHistory: false });
   sock.ev.on("creds.update", saveCreds);
   sockAtual = sock; conectado = false;
 
@@ -45,7 +54,7 @@ async function iniciar() {
   }
 
   sock.ev.on("connection.update", ({ connection, lastDisconnect }) => {
-    if (connection === "open") conectado = true;
+    if (connection === "open") { conectado = true; humano.aoConectar(); }
     if (connection === "close") conectado = false;
     if (connection === "open") console.log(MODO === "numero" ? "Conectado ao WhatsApp. Atendendo as conversas individuais deste número." : "Conectado ao WhatsApp. Mande mensagens na conversa \"Você\".");
     if (connection === "close") {
@@ -63,12 +72,11 @@ async function iniciar() {
       try {
         const resposta = await perguntarHibraw(msg, sock.user, { url: HIBRAW_URL, token: HIBRAW_BOT_TOKEN, modo: MODO, avisados });
         if (!resposta) continue;
-        const enviada = await sock.sendMessage(msg.key.remoteJid, { text: MARCA + resposta });
-        if (enviada?.key?.id) lembrar(enviada.key.id);
+        // Não espera: a fila do "humano" manda uma de cada vez, com leitura, digitando e intervalo entre mensagens.
+        humano.responder(msg, resposta, MARCA).catch((e) => console.error("Erro ao responder:", e.message));
       } catch (e) {
         console.error("Erro:", e.message);
-        const aviso = await sock.sendMessage(msg.key.remoteJid, { text: MARCA + "⚠️ Não consegui falar com o Hibraw agora. Tente de novo em instantes." }).catch(() => null);
-        if (aviso?.key?.id) lembrar(aviso.key.id);
+        humano.responder(msg, "⚠️ Não consegui falar com o Hibraw agora. Tente de novo em instantes.", MARCA).catch(() => null);
       }
     }
   });
@@ -79,8 +87,7 @@ async function enviar(numero, texto) {
   if (!sockAtual || !conectado) return "desconectado";
   const [r] = await sockAtual.onWhatsApp(numero + "@s.whatsapp.net");
   if (!r?.exists) return "sem_whatsapp";
-  const m = await sockAtual.sendMessage(r.jid, { text: MARCA + texto });
-  if (m?.key?.id) lembrar(m.key.id);
+  await humano.enviar(r.jid, texto, MARCA); // mesma fila e "digitando" das respostas
   return "ok";
 }
 const PORTA_ENVIO = Number(process.env.BOT_ENVIO_PORTA ?? 8081);

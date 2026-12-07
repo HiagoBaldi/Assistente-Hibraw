@@ -166,6 +166,8 @@ powercfg /change standby-timeout-ac 0
 
 A sessão do WhatsApp fica salva em `C:\Hibraw\bot\auth`. **Não apague e não compartilhe essa pasta**: quem tiver ela fala como o número do Hibraw.
 
+**Jeito humano (menos risco de banimento).** O bot marca a mensagem como lida, espera um pouco, mostra "digitando..." por um tempo proporcional ao tamanho da resposta, divide respostas grandes em várias mensagens e só aparece online enquanto atende. Ele também manda uma mensagem por vez, com intervalo entre elas, e para de responder a quem manda mensagens demais em pouco tempo. Tudo isso vem ligado e pode ser ajustado no `.env` (variáveis `BOT_HUMANO`, `BOT_ONLINE`, `BOT_PARTE_MAX`, `BOT_LIMITE_*` e outras, explicadas no `.env.example`). Depois de mudar, reinicie a tarefa: `Stop-ScheduledTask -TaskName 'Hibraw - WhatsApp'; Start-ScheduledTask -TaskName 'Hibraw - WhatsApp'`.
+
 ### 8. Ligar o domínio (Cloudflare Tunnel)
 
 1. Instale o `cloudflared`:
