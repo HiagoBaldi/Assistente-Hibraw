@@ -34,7 +34,7 @@ export default async (req) => {
   } catch (e) {
     console.error("bot: erro ao processar", e?.message || "erro"); // só a mensagem: o objeto pode trazer o texto do usuário
     try { await db().sql`DELETE FROM mensagens_whatsapp WHERE id = ${"bl:" + id}`; } catch {}
-    return json({ resposta: "⚠️ Não consegui registrar agora. Tente de novo em instantes." });
+    return json({ resposta: "Não consegui registrar agora. Pode tentar de novo daqui a pouco?" });
   }
 };
 

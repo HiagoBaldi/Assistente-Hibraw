@@ -261,6 +261,24 @@ test("totais do painel e o resumo do assistente contam só os dados de quem est�
   await assert.rejects(() => assistente.aplicarAcoes([{ tipo: "resumo" }], mes + "-15", undefined), /usuário obrigatório/);
 });
 
+test("respostas do assistente soam naturais e não têm emojis", async () => {
+  const u = await novoUsuario();
+  const hoje = "2026-12-07";
+  const r = await assistente.aplicarAcoes([
+    { tipo: "gasto", descricao: "Mercado", valor: 50, data: hoje, pago: true },
+    { tipo: "tarefa", titulo: "Ligar para o contador", prazo: "2026-12-08", prioridade: "Urgente" },
+    { tipo: "compromisso", titulo: "Reunião com João", data: "2026-12-10", inicio: "15:00" },
+    { tipo: "resumo", mes: "2026-12" },
+    { tipo: "nao_entendi", pergunta: "Qual foi o valor? 🤔" },
+  ], hoje, u.id);
+  assert.ok(!/\p{Extended_Pictographic}/u.test(r), r);
+  assert.match(r, /anotei o gasto de R\$\s?50,00 com Mercado hoje\. Já está como pago\./);
+  assert.match(r, /anotei a tarefa "Ligar para o contador", para amanhã, com prioridade urgente\./);
+  assert.match(r, /coloquei na agenda: Reunião com João, quinta-feira, dia 10\/12 às 15:00\./);
+  assert.match(r, /Qual foi o valor\?$/);
+  assert.equal(assistente.semEmoji("Oi 👋🏽 tudo bem? ✅"), "Oi tudo bem?");
+});
+
 test("WhatsApp: a mensagem vai só para os dados do dono do número confirmado", async () => {
   const a = await novoUsuario(), b = await novoUsuario();
   // Número confirmado (por código, ver verificacao.test.mjs): só ele manda na conta.

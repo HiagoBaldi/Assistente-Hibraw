@@ -12,6 +12,12 @@
 //   BOT_INTERVALO_MS        intervalo mínimo entre duas mensagens enviadas, para qualquer pessoa. Padrão: 2000
 //   BOT_LIMITE_CONTATO      máximo de respostas por minuto para a mesma pessoa; acima disso, ignora. Padrão: 10
 //   BOT_LIMITE_HORA         máximo de respostas por hora no total; acima disso, para de responder até baixar. Padrão: 300
+//   BOT_SEM_EMOJI           1 tira qualquer emoji do texto antes de mandar (padrão), 0 deixa como veio
+
+// Tira emojis (e os pedaços invisíveis que os acompanham) e arruma os espaços que sobrarem.
+export const semEmoji = (s) => String(s || "")
+  .replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}️‍⃣]/gu, "")
+  .replace(/[ \t]{2,}/g, " ").replace(/ +\n/g, "\n").replace(/\n +/g, "\n").trim();
 
 const num = (v, padrao) => { const n = Number(v); return v !== undefined && v !== "" && Number.isFinite(n) && n >= 0 ? n : padrao; };
 const faixa = (v, padrao) => {
@@ -38,6 +44,7 @@ export function lerConfig(env = process.env) {
     intervaloMs: humano ? num(env.BOT_INTERVALO_MS, 2000) : 0,
     limiteContato: num(env.BOT_LIMITE_CONTATO, 10),
     limiteHora: num(env.BOT_LIMITE_HORA, 300),
+    semEmoji: ligado(env.BOT_SEM_EMOJI, true),
   };
 }
 
@@ -141,7 +148,8 @@ export function criarHumano({ obterSock, enviarTexto, cfg = lerConfig(), esperar
   // Digita e manda cada parte. Devolve as mensagens enviadas (para o bot lembrar os ids).
   const digitarEEnviar = async (jid, texto, marca) => {
     const enviadas = [];
-    const partes = dividir(texto, cfg.parteMax);
+    // A marca (🤖, só no modo "voce") entra depois do filtro: ela é necessária para o bot não responder a si mesmo.
+    const partes = dividir(cfg.semEmoji ? semEmoji(texto) : texto, cfg.parteMax);
     for (let i = 0; i < partes.length; i++) {
       await respeitarIntervalo();
       if (cfg.digitando) {

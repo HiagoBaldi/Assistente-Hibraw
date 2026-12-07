@@ -56,7 +56,7 @@ async function tratar(m, phoneIdMeta) {
       console.error("whatsapp: erro ao processar", e?.message || "erro"); // só a mensagem: o objeto pode trazer o texto do usuário
       // Libera a mensagem: se a Meta reenviar, ela é processada de novo em vez de ser descartada como repetida.
       try { await db().sql`DELETE FROM mensagens_whatsapp WHERE id = ${m.id}`; } catch {}
-      resposta = "⚠️ Não consegui registrar agora. Tente de novo em instantes.";
+      resposta = "Não consegui registrar agora. Pode tentar de novo daqui a pouco?";
     }
   }
   const enviada = await enviar(m.from, resposta, phoneIdMeta);

@@ -19,6 +19,9 @@ import { criarHumano, lerConfig } from "./humano.mjs";
 
 const { HIBRAW_URL, HIBRAW_BOT_TOKEN, BOT_NUMERO } = process.env;
 const MODO = process.env.BOT_MODO === "numero" ? "numero" : "voce";
+// A marca 🤖 só é necessária no modo "voce" (para o bot não responder a si mesmo na conversa "Você").
+// No número próprio do bot as respostas saem como mensagens normais, sem emoji.
+const PREFIXO = MODO === "voce" ? MARCA : "";
 const AUTH_DIR = process.env.AUTH_DIR || "./auth";
 for (const [k, v] of Object.entries({ HIBRAW_URL, HIBRAW_BOT_TOKEN })) if (!v) { console.error(`Falta a variável ${k}.`); process.exit(1); }
 
@@ -73,10 +76,10 @@ async function iniciar() {
         const resposta = await perguntarHibraw(msg, sock.user, { url: HIBRAW_URL, token: HIBRAW_BOT_TOKEN, modo: MODO, avisados });
         if (!resposta) continue;
         // Não espera: a fila do "humano" manda uma de cada vez, com leitura, digitando e intervalo entre mensagens.
-        humano.responder(msg, resposta, MARCA).catch((e) => console.error("Erro ao responder:", e.message));
+        humano.responder(msg, resposta, PREFIXO).catch((e) => console.error("Erro ao responder:", e.message));
       } catch (e) {
         console.error("Erro:", e.message);
-        humano.responder(msg, "⚠️ Não consegui falar com o Hibraw agora. Tente de novo em instantes.", MARCA).catch(() => null);
+        humano.responder(msg, "Não consegui falar com o Hibraw agora. Pode tentar de novo daqui a pouco?", PREFIXO).catch(() => null);
       }
     }
   });
@@ -87,7 +90,7 @@ async function enviar(numero, texto) {
   if (!sockAtual || !conectado) return "desconectado";
   const [r] = await sockAtual.onWhatsApp(numero + "@s.whatsapp.net");
   if (!r?.exists) return "sem_whatsapp";
-  await humano.enviar(r.jid, texto, MARCA); // mesma fila e "digitando" das respostas
+  await humano.enviar(r.jid, texto, PREFIXO); // mesma fila e "digitando" das respostas
   return "ok";
 }
 const PORTA_ENVIO = Number(process.env.BOT_ENVIO_PORTA ?? 8081);

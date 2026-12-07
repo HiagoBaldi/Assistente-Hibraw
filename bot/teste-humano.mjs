@@ -1,7 +1,21 @@
 // Testes do jeito "humano" de responder (sem WhatsApp): node --test teste-humano.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { lerConfig, dividir, tempoDigitando, Limites, criarHumano } from "./humano.mjs";
+import { lerConfig, dividir, tempoDigitando, Limites, criarHumano, semEmoji } from "./humano.mjs";
+
+test("tira emojis, inclusive com tom de pele e bandeiras", () => {
+  assert.equal(semEmoji("✅ Gasto anotado 👍🏽 🇧🇷"), "Gasto anotado");
+  assert.equal(semEmoji("linha 1 📊\n⚠️ linha 2"), "linha 1\nlinha 2");
+  assert.equal(semEmoji("R$ 50,00 · ok"), "R$ 50,00 · ok", "não mexe em texto normal");
+});
+test("texto com emoji sai limpo, mas a marca do modo 'voce' continua", async () => {
+  const enviados = [];
+  const h = criarHumano({ obterSock: () => ({ sendPresenceUpdate: async () => {}, readMessages: async () => {} }),
+    enviarTexto: async (_s, _j, t) => { enviados.push(t); return {}; }, cfg: lerConfig({ BOT_HUMANO: "0" }), esperar: async () => {} });
+  await h.responder({ key: { id: "X", remoteJid: "1@s.whatsapp.net" } }, "✅ Pronto 👍", "🤖 ");
+  await h.responder({ key: { id: "Y", remoteJid: "2@s.whatsapp.net" } }, "✅ Pronto 👍", "");
+  assert.deepEqual(enviados, ["🤖 Pronto", "Pronto"]);
+});
 
 test("config padrão: humano ligado, online só atendendo", () => {
   const c = lerConfig({});
