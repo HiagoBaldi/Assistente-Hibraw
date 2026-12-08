@@ -60,6 +60,14 @@ test("transcrição: usa a Groq quando tem a chave, em português, e devolve o t
   assert.equal(pedido.init.body.get("language"), "pt");
   assert.equal(pedido.init.body.get("model"), "whisper-large-v3-turbo");
   await assert.rejects(midia.transcrever(md, { fetchFn, env: {} }), midia.SemTranscricao);
+  // Serviço próprio no mesmo formato (ex. 9Router no servidor), sem chave.
+  await midia.transcrever(md, { fetchFn, env: { TRANSCRICAO_URL: "http://localhost:20128/v1/audio/transcriptions", TRANSCRICAO_MODELO: "groq/whisper-large-v3-turbo", GROQ_API_KEY: "g" } });
+  assert.equal(pedido.url, "http://localhost:20128/v1/audio/transcriptions");
+  assert.equal(pedido.init.headers.authorization, undefined);
+  assert.equal(pedido.init.body.get("model"), "groq/whisper-large-v3-turbo");
+  // No mesmo 9Router da IA, usa a chave da IA.
+  await midia.transcrever(md, { fetchFn, env: { TRANSCRICAO_URL: "http://localhost:20128/v1/audio/transcriptions", ANTHROPIC_BASE_URL: "http://localhost:20128", ANTHROPIC_API_KEY: "k9" } });
+  assert.equal(pedido.init.headers.authorization, "Bearer k9");
 });
 
 test("áudio sem serviço de transcrição configurado: avisa com jeito, sem erro", async () => {

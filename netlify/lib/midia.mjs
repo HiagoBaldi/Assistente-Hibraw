@@ -3,8 +3,10 @@
 //   Variáveis (no .env do servidor):
 //     GROQ_API_KEY        chave da Groq (tem plano gratuito): usa o Whisper deles. É o padrão quando existe.
 //     OPENAI_API_KEY      ou a chave da OpenAI, se preferir.
-//     TRANSCRICAO_URL     opcional: outro serviço no mesmo formato (endpoint /audio/transcriptions).
-//     TRANSCRICAO_CHAVE   chave desse outro serviço.  TRANSCRICAO_MODELO  modelo (padrão conforme o serviço).
+//     TRANSCRICAO_URL     opcional: outro serviço no mesmo formato (endpoint /audio/transcriptions),
+//                         por exemplo o 9Router no próprio servidor: http://localhost:20128/v1/audio/transcriptions
+//     TRANSCRICAO_CHAVE   chave desse outro serviço (pode ficar vazia se ele não pede).
+//     TRANSCRICAO_MODELO  modelo (padrão conforme o serviço; no 9Router, ex. groq/whisper-large-v3-turbo).
 // - Foto e PDF: vão direto para o Claude, que lê imagem e PDF sozinho. Não precisa de nada a mais.
 
 export const MAX_MIDIA = 15 * 1024 * 1024; // 15 MB depois de decodificado
@@ -39,8 +41,12 @@ export function blocoParaIA(md) {
 
 // Qual serviço de transcrição está configurado (ou null).
 export function servicoTranscricao(env = process.env) {
-  if (env.TRANSCRICAO_URL && env.TRANSCRICAO_CHAVE)
-    return { url: env.TRANSCRICAO_URL, chave: env.TRANSCRICAO_CHAVE, modelo: env.TRANSCRICAO_MODELO || "whisper-1" };
+  if (env.TRANSCRICAO_URL) {
+    // Mesmo roteador da IA (ex. 9Router, que já atende o ANTHROPIC_BASE_URL): sem chave própria, usa a mesma da IA.
+    const host = (u) => { try { return new URL(u).host; } catch { return ""; } };
+    const mesmo = env.ANTHROPIC_BASE_URL && host(env.ANTHROPIC_BASE_URL) === host(env.TRANSCRICAO_URL);
+    return { url: env.TRANSCRICAO_URL, chave: env.TRANSCRICAO_CHAVE || (mesmo ? env.ANTHROPIC_API_KEY || "" : ""), modelo: env.TRANSCRICAO_MODELO || "whisper-1" };
+  }
   if (env.GROQ_API_KEY)
     return { url: "https://api.groq.com/openai/v1/audio/transcriptions", chave: env.GROQ_API_KEY, modelo: env.TRANSCRICAO_MODELO || "whisper-large-v3-turbo" };
   if (env.OPENAI_API_KEY)
@@ -61,7 +67,7 @@ export async function transcrever(md, { fetchFn = fetch, env = process.env } = {
   form.append("model", s.modelo);
   form.append("language", "pt");
   form.append("response_format", "json");
-  const r = await fetchFn(s.url, { method: "POST", headers: { authorization: "Bearer " + s.chave }, body: form });
+  const r = await fetchFn(s.url, { method: "POST", headers: s.chave ? { authorization: "Bearer " + s.chave } : {}, body: form });
   if (!r.ok) throw new Error("transcrição respondeu " + r.status);
   const d = await r.json();
   return String(d?.text || "").trim();
