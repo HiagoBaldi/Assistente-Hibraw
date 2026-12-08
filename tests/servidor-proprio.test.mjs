@@ -51,6 +51,21 @@ function pedir(caminho, { metodo = "GET", corpo, cookie, origem = `https://${HOS
   });
 }
 
+test("servidor próprio: http:// pelo Cloudflare vai para https://, e https leva HSTS", async () => {
+  const r = await pedir("/?x=1", { extra: { "x-forwarded-proto": "http" } });
+  assert.equal(r.status, 301);
+  assert.equal(r.headers.get("location"), `https://${HOST}/?x=1`);
+  const p = await pedir("/api/entrar", { metodo: "POST", corpo: {}, extra: { "x-forwarded-proto": "http" } });
+  assert.equal(p.status, 308, "POST também é redirecionado, sem virar GET");
+  assert.equal(p.headers.get("strict-transport-security"), null, "HSTS só vale em https");
+  const s = await pedir("/");
+  assert.equal(s.headers.get("strict-transport-security"), "max-age=31536000");
+  // Pedido local, sem o cabeçalho do Cloudflare (o bot fala assim com o site): nada de redirecionar.
+  const local = await fetch(base + "/");
+  assert.equal(local.status, 200);
+  assert.equal(local.headers.get("strict-transport-security"), null);
+});
+
 test("servidor próprio: entrega a página com os cabeçalhos de segurança", async () => {
   const r = await pedir("/");
   assert.equal(r.status, 200);

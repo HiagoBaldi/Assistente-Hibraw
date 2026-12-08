@@ -86,6 +86,15 @@ const servidor = http.createServer(async (req, res) => {
   try {
     const proto = req.headers["x-forwarded-proto"] === "https" ? "https" : "http";
     const host = req.headers.host || `localhost:${PORTA}`;
+    // Visitante que chegou pelo Cloudflare em http:// (sem cadeado): manda para o https://.
+    // Só quando o Cloudflare diz "http"; o bot e testes locais (sem esse cabeçalho) continuam em http://127.0.0.1.
+    if (req.headers["x-forwarded-proto"] === "http" && /^[a-z0-9.-]+(:\d+)?$/i.test(host)) {
+      res.writeHead(req.method === "GET" || req.method === "HEAD" ? 301 : 308, { ...SEGURANCA, location: `https://${host}${req.url}` });
+      return res.end();
+    }
+    // Em https, o navegador passa a usar só https neste endereço por 1 ano (HSTS). Sem includeSubDomains:
+    // vale só para este endereço, não para os outros do domínio.
+    if (proto === "https") res.setHeader("Strict-Transport-Security", "max-age=31536000");
     const url = new URL(req.url, `${proto}://${host}`);
     const rota = achaRota(url.pathname);
     if (rota) {
