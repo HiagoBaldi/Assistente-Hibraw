@@ -54,12 +54,22 @@ async function novoUsuario(papel = "usuario") {
   return { id, cookie: r.headers.get("set-cookie").split(";")[0], csrf: j.csrf };
 }
 const como = (u) => ({ cookie: u.cookie, csrf: u.csrf });
-const codigoRecebido = () => recebidas.at(-1).texto.match(/\*(\d{6})\*/)[1];
+const codigoRecebido = () => recebidas.filter((m) => /\*\d{6}\*/.test(m.texto)).at(-1).texto.match(/\*(\d{6})\*/)[1];
+// O aviso de privacidade sai sem a API esperar: espera ele chegar ao "bot" (ou desiste em 2 s).
+async function esperarAviso(numero) {
+  for (let i = 0; i < 40; i++) {
+    if (recebidas.some((m) => m.numero === numero && m.texto.includes("inteligência artificial"))) return true;
+    await new Promise((ok) => setTimeout(ok, 50));
+  }
+  return false;
+}
 const liberarNovoCodigo = (u) => dados.db().sql`UPDATE codigos_whatsapp SET criado = NOW() - INTERVAL '2 minutes' WHERE usuario_id = ${u.id}`;
 async function confirmar(u, numero) {
   await liberarNovoCodigo(u);
   assert.equal((await pedir("POST", "/api/whatsapp/codigo", { ...como(u), corpo: { numero } })).status, 200);
-  return pedir("POST", "/api/whatsapp/confirmar", { ...como(u), corpo: { codigo: codigoRecebido() } });
+  const r = await pedir("POST", "/api/whatsapp/confirmar", { ...como(u), corpo: { codigo: codigoRecebido() } });
+  if (r.status === 200) await esperarAviso(numero);
+  return r;
 }
 
 test("sem WhatsApp confirmado: a sessão avisa e nenhum dado é lido ou gravado", async () => {
@@ -137,6 +147,16 @@ test("confirmar: código certo libera o painel e o número passa a falar pela co
   assert.equal((await dados.db().sql`SELECT COUNT(*)::int AS n FROM codigos_whatsapp WHERE usuario_id = ${u.id}`)[0].n, 0, "código apagado");
   // O código usado não serve de novo.
   assert.equal((await pedir("POST", "/api/whatsapp/confirmar", { ...como(u), corpo: { codigo: codigoRecebido() } })).status, 400);
+});
+
+test("número confirmado recebe o aviso de privacidade (uma mensagem, sem código)", async () => {
+  const u = await novoUsuario();
+  assert.equal((await confirmar(u, "5511955556666")).status, 200);
+  assert.equal(await esperarAviso("5511955556666"), true);
+  const aviso = recebidas.find((m) => m.texto.includes("inteligência artificial"));
+  assert.match(aviso.texto, /textos, fotos de comprovantes, áudios e PDFs/);
+  assert.doesNotMatch(aviso.texto, /\*\d{6}\*/);
+  assert.ok(aviso.texto.length <= 1000, "cabe no limite da porta de envio do bot");
 });
 
 test("número já confirmado por outra conta não pode ser pego", async () => {

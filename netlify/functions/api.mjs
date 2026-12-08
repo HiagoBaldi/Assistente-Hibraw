@@ -31,7 +31,7 @@ import {
   verTokenSenha,
 } from "../lib/auth.mjs";
 import { conferirFalso, conferirSenha, gerarHash, problemaDaSenha } from "../lib/senhas.mjs";
-import { confirmarCodigo, exigeWhatsapp, numeroDeOutraConta, numeroValido, pedirCodigo } from "../lib/verificacao.mjs";
+import { AVISO_PRIVACIDADE, confirmarCodigo, enviarWhatsapp, exigeWhatsapp, numeroDeOutraConta, numeroValido, pedirCodigo } from "../lib/verificacao.mjs";
 import { variantes } from "../lib/numeros.mjs";
 
 const json = (dados, status = 200, extra = {}) =>
@@ -192,6 +192,9 @@ export default async (req, context) => {
       const r = await confirmarCodigo(eu.id, texto(c?.codigo, 12).replace(/\D/g, ""), eu.reconfirmarWhatsapp ? eu.whatsapp : null);
       if (r.erro) return json(r, r.erro === "em_uso" ? 409 : 400);
       await auditar({ ator: eu.id, acao: eu.reconfirmarWhatsapp ? "whatsapp_reconfirmado" : "whatsapp_confirmado", alvo: eu.id, ip });
+      // Número novo na conta: o Hibraw avisa pelo WhatsApp que as mensagens passam por inteligência artificial.
+      // Não espera o envio (a tela não fica presa se o bot demorar); se falhar, só registra.
+      if (!eu.reconfirmarWhatsapp) enviarWhatsapp(r.numero, AVISO_PRIVACIDADE).then((e) => { if (e !== "ok") console.error("api: aviso de privacidade não enviado", e); }).catch(() => {});
       return json({ usuario: publico({ ...eu, whatsapp: r.numero, whatsappVerificado: true, reconfirmarWhatsapp: false }) });
     }
     // Senha redefinida pelo link do administrador: travada até o código no WhatsApp antigo (mesmo com a confirmação desligada).

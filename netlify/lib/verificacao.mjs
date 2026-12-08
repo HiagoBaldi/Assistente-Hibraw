@@ -37,6 +37,15 @@ export async function enviarWhatsapp(numero, texto) {
   }
 }
 
+// Aviso de privacidade mandado pelo número do Hibraw assim que alguém confirma um número novo
+// (e, uma vez, para quem já tinha número confirmado: scripts/avisar-privacidade.mjs).
+export const AVISO_PRIVACIDADE = [
+  "Olá! Aqui é o Hibraw. Um aviso rápido sobre privacidade.",
+  "Para entender o que você manda neste WhatsApp (textos, fotos de comprovantes, áudios e PDFs de extrato), o Hibraw usa um serviço de inteligência artificial. A mensagem vai para esse serviço só para ser lida e virar lançamento, e a resposta volta para cá.",
+  "Suas finanças ficam guardadas no servidor do Hibraw e só você tem acesso a elas. Se preferir não passar nada pela inteligência artificial, é só lançar tudo direto pelo site.",
+  "Qualquer dúvida, fale com o administrador do Hibraw.",
+].join("\n\n");
+
 // Número já confirmado por OUTRA conta?
 export async function numeroDeOutraConta(numero, usuarioId) {
   const r = await db().sql`SELECT 1 FROM usuarios WHERE whatsapp = ANY(${[...variantes(numero)]}) AND id <> ${usuarioId} AND whatsapp_verificado IS NOT NULL`;
