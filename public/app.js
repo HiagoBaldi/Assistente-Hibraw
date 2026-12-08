@@ -494,6 +494,15 @@ function gerarRecorrencias(){
   }
   if(mudou&&tudoSalvo){salvar('rec');salvarTx(...datas)}
 }
+/* Ajuste único, para quem já usava: compras no cartão de faturas que já venceram estavam "a pagar" e ocupavam o limite.
+   Fatura vencida já foi paga no banco; essas compras passam a pagas e o limite volta. Roda uma vez por conta. */
+function ajustarFaturasAntigas(){
+  if(S.cfg.ajusteFaturas2026||document.body.classList.contains('leitura'))return;
+  const h=hoje(),datas=[];
+  S.contas.filter(ehCartao).forEach(c=>txDeCartao(c).forEach(t=>{if(!t.pago&&faturaDe(c,t.data).vence<h){t.pago=true;t.pagaAntes=true;datas.push(t.data)}}));
+  S.cfg.ajusteFaturas2026=true;
+  if(tudoSalvo){salvar('cfg');salvarTx(...datas)}
+}
 // Dias de aviso antes do vencimento: o do item (financiamento, consórcio...) ou o geral dos Ajustes.
 const avisoDias=t=>t&&t.lembrete!=null&&t.lembrete!==''?+t.lembrete:S.cfg.antec;
 function situacao(t){
@@ -823,6 +832,8 @@ function faturas(c){
 /* Compra antiga parcelada: parcelas que caem na fatura anterior à atual (ou antes) já foram pagas.
    Fora do cartão, vale a data: parcela com data que já passou. */
 const parcelaAntiga=(contaId,data)=>{const c=S.contas.find(x=>x.id===contaId);return c&&ehCartao(c)?faturaDe(c,data).chave<faturaDe(c,hoje()).chave:data<hoje()};
+// Compra à vista no cartão só conta como antiga quando a fatura dela já venceu (pode estar fechada e ainda a pagar).
+const compraAntiga=(contaId,d,tot)=>{if(tot>1)return parcelaAntiga(contaId,d);const c=S.contas.find(x=>x.id===contaId);return !!c&&ehCartao(c)&&faturaDe(c,d).vence<hoje()};
 const RE_PARC=/^(.*) \((\d+)\/(\d+)\)$/;
 // Outras parcelas da mesma compra: pelo grupo (lançamentos novos) ou pela descrição "X (k/n)" na mesma conta (antigos).
 function parcelasDaCompra(t){const m=RE_PARC.exec(t.desc||'');if(!m)return[];
@@ -1822,10 +1833,10 @@ function txAtualizar(){
   // Compra antiga parcelada: oferece marcar as parcelas das faturas anteriores como pagas.
   const la=$('#tx-antes');if(la){let qtd=0,tot=0;const contaId=$('#f-contaId').value,nc=conta&&ehCartao(conta);
     if(F&&F.editando){const t=F.tx;qtd=t?parcelasDaCompra(t).filter(x=>!x.pago&&parcelaAntiga(x.contaId,x.data)).length:0}
-    else if(tipo!=='meta'&&d){tot=Math.min(48,Math.max(1,parseInt(($('#f-parc')||{}).value)||1));const dia=dt(d).getDate();if(tot>1)for(let k=0;k<tot;k++)if(parcelaAntiga(contaId,addMeses(d,k,dia)))qtd++}
-    la.hidden=!qtd;$('#tx-antes-l').textContent=rec?'Parcelas anteriores já recebidas':'Parcelas anteriores já pagas';
+    else if(tipo!=='meta'&&d){tot=Math.min(48,Math.max(1,parseInt(($('#f-parc')||{}).value)||1));const dia=dt(d).getDate();if(tot>1||nc)for(let k=0;k<tot;k++)if(compraAntiga(contaId,addMeses(d,k,dia),tot))qtd++}
+    la.hidden=!qtd;$('#tx-antes-l').textContent=tot===1&&!(F&&F.editando)?'Fatura já paga':rec?'Parcelas anteriores já recebidas':'Parcelas anteriores já pagas';
     $('#tx-antes-d').textContent=!qtd?'':F&&F.editando?`Marca ${qtd===1?'1 parcela':qtd+' parcelas'} desta compra ${nc?'de faturas anteriores':'com data passada'} como ${rec?'recebidas':'pagas'}`
-      :`${qtd} de ${tot} parcelas ${nc?'caem em faturas anteriores à atual':'têm data que já passou'}`}
+      :tot===1?'A fatura desta compra já venceu':`${qtd} de ${tot} parcelas ${nc?'caem em faturas anteriores à atual':'têm data que já passou'}`}
 }
 document.addEventListener('change',e=>{if(e.target.id!=='f-data'||!$('#tx-tit'))return;const p=$('#f-pago');if(e.target.value>hoje()&&!p.disabled)p.checked=false;txAtualizar()}); // data futura = ainda vai pagar
 document.addEventListener('click',e=>{if(!e.target.closest('.pick'))fecharPicks()});
@@ -1859,7 +1870,7 @@ function formTx(t,padrao,titulo){
       if(o.tipo==='desp'&&idsCartoes().has(o.contaId))o.pago=false;
       const antes=o.antes;delete o.antes;
       if(novo){const n=Math.min(48,Math.max(1,parseInt(o.parc)||1)),dia=dt(o.data).getDate(),datas=[],grupo=n>1?uid():'';delete o.parc;
-        for(let i=0;i<n;i++){const d=addMeses(o.data,i,dia),velha=n>1&&antes&&parcelaAntiga(o.contaId,d),x={...o,id:uid(),data:d,desc:n>1?`${o.desc} (${i+1}/${n})`:o.desc,pago:(i===0&&o.pago)||velha};
+        for(let i=0;i<n;i++){const d=addMeses(o.data,i,dia),velha=antes&&compraAntiga(o.contaId,d,n),x={...o,id:uid(),data:d,desc:n>1?`${o.desc} (${i+1}/${n})`:o.desc,pago:(i===0&&o.pago)||velha};
           if(grupo)x.grupo=grupo;if(velha)x.pagaAntes=true; /* paga antes de cadastrar: não passa pelo pagamento da fatura */
           S.tx.push(x);datas.push(d)}
         salvarTx(...datas)}
@@ -1880,13 +1891,13 @@ function formCartao(){
       {k:'antes',l:'Compra antiga: as parcelas das faturas anteriores à atual já foram pagas',t:'check'}],
     salvar(o){
       const n=Math.min(48,Math.max(1,parseInt(o.parc)||1)),dia=dt(o.data).getDate(),cada=Math.round(o.valor/n),datas=[],grupo=n>1?uid():'';
-      for(let i=0;i<n;i++){const d=addMeses(o.data,i,dia),velha=n>1&&o.antes&&parcelaAntiga(o.contaId,d);
+      for(let i=0;i<n;i++){const d=addMeses(o.data,i,dia),velha=o.antes&&compraAntiga(o.contaId,d,n);
         const x={id:uid(),tipo:'desp',desc:n>1?`${o.desc} (${i+1}/${n})`:o.desc,valor:i===n-1?o.valor-cada*(n-1):cada,data:d,catId:o.catId,contaId:o.contaId,pessoaId:'',pago:velha}; // no cartão, fica a pagar até a fatura ser paga
         if(grupo)x.grupo=grupo;if(velha)x.pagaAntes=true;S.tx.push(x);datas.push(d)}
       salvarTx(...datas)},
     // A opção de parcelas já pagas só aparece quando alguma parcela cai numa fatura anterior à atual.
     aoAbrir(){const ver=()=>{const el=$('#f-antes'),d=$('#f-data').value,n=Math.min(48,Math.max(1,parseInt($('#f-parc').value)||1));if(!el)return;
-      const dia=d?dt(d).getDate():1;let q=0;if(d&&n>1)for(let k=0;k<n;k++)if(parcelaAntiga($('#f-contaId').value,addMeses(d,k,dia)))q++;
+      const dia=d?dt(d).getDate():1;let q=0;if(d)for(let k=0;k<n;k++)if(compraAntiga($('#f-contaId').value,addMeses(d,k,dia),n))q++;
       const l=el.closest('label');l.hidden=!q;l.style.display=q?'':'none';if(!q)el.checked=true};
       ['#f-data','#f-parc','#f-contaId'].forEach(s=>{$(s).addEventListener('input',ver);$(s).addEventListener('change',ver)});ver()}});
 }
@@ -2222,6 +2233,6 @@ window.addEventListener('hashchange',()=>{if(location.hash==='#usuarios')U.adm=n
   if(chaves.length){const s=vazio();for(const k of FATIAS)if(m[k]!==undefined)s[k]=m[k];s.cfg=Object.assign(vazio().cfg,s.cfg);s.tx=chaves.filter(k=>k.startsWith('tx-')).flatMap(k=>Array.isArray(m[k])?m[k]:[]);S=s;tudoSalvo=true}
   else S=Store.modo==='servidor'?vazio():exemplos();
   const voo=vooDaMarca();
-  gerarRecorrencias();gerarInvest();status();render();
+  gerarRecorrencias();gerarInvest();if(Store.modo==='servidor'&&chaves.length)ajustarFaturasAntigas();status();render();
   if(voo)voo();
 })();

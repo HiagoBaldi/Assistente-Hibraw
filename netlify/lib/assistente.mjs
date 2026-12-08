@@ -369,15 +369,15 @@ export async function processarMensagem(texto, usuarioId, { midia } = {}) {
   return semEmoji(eco + (await aplicarAcoes(acoes, hoje, usuarioId)));
 }
 
-// Mês da fatura (AAAA-MM do vencimento) em que cai uma compra no cartão: mesma regra do painel.
-function chaveFatura(c, data) {
+// Vencimento (AAAA-MM-DD) da fatura em que cai uma compra no cartão: mesma regra do painel.
+function vencimentoFatura(c, data) {
   const f0 = +c.fecha, v0 = +c.venc, V = v0 >= 1 && v0 <= 31 ? v0 : 10;
   const F = f0 >= 1 && f0 <= 31 ? f0 : (v0 || 10) > 7 ? (v0 || 10) - 7 : (v0 || 10) + 21;
   const naData = (y, m, d) => { const x = new Date(y, m, Math.min(d, new Date(y, m + 1, 0).getDate())); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
   const [y, m, d] = data.split("-").map(Number);
   const fecha = naData(y, d > Math.min(F, new Date(y, m, 0).getDate()) ? m : m - 1, F);
   const [fy, fm] = fecha.split("-").map(Number);
-  return (V > F ? naData(fy, fm - 1, V) : naData(fy, fm, V)).slice(0, 7);
+  return V > F ? naData(fy, fm - 1, V) : naData(fy, fm, V);
 }
 
 // Grava as ações já interpretadas e monta a resposta. Separado da IA para poder ser testado sozinho.
@@ -398,12 +398,11 @@ export async function aplicarAcoes(acoes, hoje = hojeBR(), usuarioId) {
         const n = Math.min(48, Math.max(1, parseInt(a.parcelas) || 1));
         const desc = String(a.descricao || (tipo === "desp" ? "Gasto" : "Receita")).slice(0, 80);
         const dia = dt(data).getDate(), grupo = n > 1 ? uid() : "";
-        // Compra antiga parcelada no cartão: parcelas de faturas anteriores à atual já foram pagas.
-        const atual = noCartao ? chaveFatura(conta, hoje) : "";
+        // Compra antiga no cartão: parcelas de faturas que já venceram já foram pagas no banco.
         let jaPagas = 0;
         for (let i = 0; i < n; i++) {
           const d = addMeses(data, i, dia), id = "tx-" + d.slice(0, 7);
-          const velha = n > 1 && noCartao && chaveFatura(conta, d) < atual;
+          const velha = noCartao && vencimentoFatura(conta, d) < hoje;
           if (velha) jaPagas++;
           const fatia = await extra(id);
           fatia.push({ id: uid(), desc: n > 1 ? `${desc} (${i + 1}/${n})` : desc, valor, tipo, catId: cat ? cat.id : "",
@@ -418,7 +417,7 @@ export async function aplicarAcoes(acoes, hoje = hojeBR(), usuarioId) {
         let l = `${escolher(ABERTURAS)} anotei ${oque} de ${valorTxt} com ${desc} ${comeco}`;
         if (cat) l += `, em ${cat.nome}`;
         if (conta) l += noCartao ? `, no cartão ${conta.nome}` : `, na conta ${conta.nome}`;
-        l += ". " + (noCartao ? (jaPagas ? `${jaPagas === n ? "Todas as parcelas são de faturas anteriores, então já ficaram como pagas." : `As ${jaPagas} primeiras parcelas são de faturas anteriores e já ficaram como pagas; as outras vão para as próximas faturas.`}` : "Vai para a fatura do cartão.")
+        l += ". " + (noCartao ? (jaPagas ? `${jaPagas === n ? (n === 1 ? "É de uma fatura que já venceu, então já ficou como paga." : "Todas as parcelas são de faturas que já venceram, então já ficaram como pagas.") : `As ${jaPagas} primeiras parcelas são de faturas que já venceram e já ficaram como pagas; as outras vão para as próximas faturas.`}` : "Vai para a fatura do cartão.")
           : pago ? (tipo === "desp" ? "Já está como pago." : "Já está como recebido.")
           : (tipo === "desp" ? "Fica como conta a pagar." : "Fica como valor a receber."));
         if (!cat) l += " Ficou sem categoria.";
