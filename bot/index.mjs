@@ -12,7 +12,7 @@ import pino from "pino";
 // O Baileys 6 é CommonJS: dependendo do Node, as funções vêm direto ou dentro de "default".
 const L = B.makeWASocket ? B : B.default;
 const makeWASocket = L.makeWASocket || L.default;
-const { DisconnectReason, useMultiFileAuthState, fetchLatestBaileysVersion } = L;
+const { DisconnectReason, useMultiFileAuthState, fetchLatestBaileysVersion, downloadMediaMessage } = L;
 import { MARCA, deveResponder, perguntarHibraw, variantesNumero } from "./regras.mjs";
 import { criarServidorEnvio } from "./envio.mjs";
 import { criarHumano, lerConfig } from "./humano.mjs";
@@ -73,7 +73,9 @@ async function iniciar() {
     for (const msg of messages) {
       if (!deveResponder(msg, sock.user, enviadas, Date.now() / 1000, MODO)) continue;
       try {
-        const resposta = await perguntarHibraw(msg, sock.user, { url: HIBRAW_URL, token: HIBRAW_BOT_TOKEN, modo: MODO, avisados });
+        // Áudio, foto ou PDF: o bot baixa e repassa para o Hibraw, que transcreve ou lê o documento.
+        const baixarMidia = (m) => downloadMediaMessage(m, "buffer", {}, { logger: pino({ level: "warn" }), reuploadRequest: sock.updateMediaMessage });
+        const resposta = await perguntarHibraw(msg, sock.user, { url: HIBRAW_URL, token: HIBRAW_BOT_TOKEN, modo: MODO, avisados, baixarMidia });
         if (!resposta) continue;
         // Não espera: a fila do "humano" manda uma de cada vez, com leitura, digitando e intervalo entre mensagens.
         humano.responder(msg, resposta, PREFIXO).catch((e) => console.error("Erro ao responder:", e.message));

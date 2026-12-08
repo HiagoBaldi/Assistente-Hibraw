@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const MIGRACOES = fileURLToPath(new URL("../netlify/database/migrations", import.meta.url));
 const REVERSAO = fileURLToPath(new URL("../netlify/database/reversao/20261204120000_multiusuario.down.sql", import.meta.url));
+const REVERSAO_PEND = fileURLToPath(new URL("../netlify/database/reversao/20261208120000_pendentes_whatsapp.down.sql", import.meta.url));
 const REVERSAO_RECONF = fileURLToPath(new URL("../netlify/database/reversao/20261207120000_reconfirmar_whatsapp.down.sql", import.meta.url));
 const REVERSAO_WHATS = fileURLToPath(new URL("../netlify/database/reversao/20261206120000_whatsapp_verificado.down.sql", import.meta.url));
 const ANTES = "20261202120000_sessoes_e_bloqueio";
@@ -47,7 +48,7 @@ const pedir = async (metodo, caminho, corpo, cookie) => {
 
 test("migração: todos os dados antigos passam a ser do admin inicial, sem perder nada", async () => {
   const aplicadas = await banco.applyMigrations(MIGRACOES);
-  assert.deepEqual(aplicadas, ["20261204120000_multiusuario", "20261206120000_whatsapp_verificado", "20261207120000_reconfirmar_whatsapp"]);
+  assert.deepEqual(aplicadas, ["20261204120000_multiusuario", "20261206120000_whatsapp_verificado", "20261207120000_reconfirmar_whatsapp", "20261208120000_pendentes_whatsapp"]);
   const linhas = await q("SELECT usuario_id, id, v, versao FROM fatias ORDER BY id");
   assert.equal(linhas.length, FIXTURE.length);
   assert.ok(linhas.every((l) => l.usuario_id === "u-admin" && l.versao === 3));
@@ -82,7 +83,8 @@ test("primeiro acesso: pede a senha antiga da instalação, cria o admin e só f
 });
 
 test("reversão: recusa se outra pessoa tem dados; sem isso, volta ao formato antigo com os dados intactos", async () => {
-  await banco.exec(readFileSync(REVERSAO_RECONF, "utf8")); // desfaz da mais nova para a mais antiga
+  await banco.exec(readFileSync(REVERSAO_PEND, "utf8")); // desfaz da mais nova para a mais antiga
+  await banco.exec(readFileSync(REVERSAO_RECONF, "utf8"));
   await banco.exec(readFileSync(REVERSAO_WHATS, "utf8"));
   const down = readFileSync(REVERSAO, "utf8");
   await q("INSERT INTO usuarios (id, nome, email) VALUES ('outra', 'Outra', 'outra@x.dev')");

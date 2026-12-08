@@ -1,7 +1,7 @@
 // Testes das regras do bot (não precisam do WhatsApp nem do Baileys instalado): node --test teste.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MARCA, deveResponder, perguntarHibraw, normalizar, numeroDoRemetente, AVISO_SEM_CONTA, INTERVALO_AVISO_MS } from "./regras.mjs";
+import { MARCA, deveResponder, perguntarHibraw, normalizar, numeroDoRemetente, AVISO_SEM_CONTA, INTERVALO_AVISO_MS, midiaDe, textoDe, AVISO_ARQUIVO, AVISO_GRANDE, MAX_MIDIA } from "./regras.mjs";
 
 const eu = { id: "5511999998888:12@s.whatsapp.net", lid: "123456789:12@lid" };
 const agora = 1_800_000_000;
@@ -16,7 +16,11 @@ test("ignora grupos", () => assert.equal(deveResponder(msg({ chat: "120363000000
 test("ignora a própria resposta do bot (pelo id)", () => assert.equal(deveResponder(msg({ id: "R1" }), eu, new Set(["R1"]), agora), false));
 test("ignora a própria resposta do bot (pela marca)", () => assert.equal(deveResponder(msg({ texto: MARCA + "✅ Gasto: Mercado" }), eu, new Set(), agora), false));
 test("ignora mensagem antiga (histórico)", () => assert.equal(deveResponder(msg({ quando: agora - 600 }), eu, new Set(), agora), false));
-test("ignora mensagem sem texto (foto, áudio)", () => assert.equal(deveResponder({ ...msg(), message: { imageMessage: {} } }, eu, new Set(), agora), false));
+test("responde a foto e áudio (sem texto)", () => {
+  assert.equal(deveResponder({ ...msg(), message: { imageMessage: {} } }, eu, new Set(), agora), true);
+  assert.equal(deveResponder({ ...msg(), message: { audioMessage: {} } }, eu, new Set(), agora), true);
+});
+test("ignora figurinha, contato e outras mensagens sem nada para ler", () => assert.equal(deveResponder({ ...msg(), message: { stickerMessage: {} } }, eu, new Set(), agora), false));
 test("normaliza o id do aparelho", () => assert.equal(normalizar("5511999998888:12@s.whatsapp.net"), "5511999998888@s.whatsapp.net"));
 
 test("manda id, número e texto para o Hibraw com o token", async () => {
@@ -116,4 +120,34 @@ test("número do Brasil: tenta com e sem o 9", () => {
   assert.deepEqual(variantesNumero("5527999998888"), ["5527999998888", "552799998888"]);
   assert.deepEqual(variantesNumero("552799998888"), ["552799998888", "5527999998888"]);
   assert.deepEqual(variantesNumero("14155550123"), ["14155550123"], "fora do Brasil, só o número");
+});
+
+// ---------- áudio, foto e PDF ----------
+const comMidia = (message) => ({ key: { id: "M1", remoteJid: "5511999998888@s.whatsapp.net", fromMe: true }, message, messageTimestamp: agora });
+const respondeOk = (guardar) => async (url, init) => { guardar(JSON.parse(init.body)); return { ok: true, status: 200, json: async () => ({ resposta: "ok" }) }; };
+test("reconhece áudio, foto, PDF e documento com legenda", () => {
+  assert.deepEqual(midiaDe(comMidia({ audioMessage: { mimetype: "audio/ogg; codecs=opus", fileLength: 2000 } })), { tipo: "audio", mimetype: "audio/ogg; codecs=opus", nome: "", tamanho: 2000 });
+  assert.equal(midiaDe(comMidia({ imageMessage: { mimetype: "image/jpeg", caption: "almoço" } })).tipo, "imagem");
+  const doc = comMidia({ documentWithCaptionMessage: { message: { documentMessage: { mimetype: "application/pdf", fileName: "extrato.pdf", caption: "extrato de novembro" } } } });
+  assert.equal(midiaDe(doc).nome, "extrato.pdf");
+  assert.equal(textoDe(doc), "extrato de novembro");
+  assert.equal(midiaDe(comMidia({ ephemeralMessage: { message: { audioMessage: {} } } })).tipo, "audio");
+});
+test("baixa o áudio e manda junto para o Hibraw, em base64", async () => {
+  let corpo;
+  const r = await perguntarHibraw(comMidia({ audioMessage: { mimetype: "audio/ogg" } }), eu, { url: "x", token: "T", fetchFn: respondeOk((c) => (corpo = c)), baixarMidia: async () => Buffer.from("som") });
+  assert.equal(r, "ok");
+  assert.deepEqual(corpo.midia, { tipo: "audio", mimetype: "audio/ogg", nome: "", dados: Buffer.from("som").toString("base64") });
+  assert.equal(corpo.texto, "");
+});
+test("foto manda a legenda como texto", async () => {
+  let corpo;
+  await perguntarHibraw(comMidia({ imageMessage: { mimetype: "image/jpeg", caption: "almoço com o cliente" } }), eu, { url: "x", token: "T", fetchFn: respondeOk((c) => (corpo = c)), baixarMidia: async () => Buffer.from([1, 2]) });
+  assert.equal(corpo.texto, "almoço com o cliente");
+  assert.equal(corpo.midia.tipo, "imagem");
+});
+test("arquivo que não sabe ler ou grande demais recebe aviso, sem baixar nem chamar o Hibraw", async () => {
+  const nada = async () => { throw new Error("não devia chamar"); };
+  assert.equal(await perguntarHibraw(comMidia({ documentMessage: { mimetype: "application/vnd.ms-excel", fileName: "a.xls" } }), eu, { url: "x", token: "T", fetchFn: nada, baixarMidia: nada }), AVISO_ARQUIVO);
+  assert.equal(await perguntarHibraw(comMidia({ documentMessage: { mimetype: "application/pdf", fileLength: MAX_MIDIA + 1 } }), eu, { url: "x", token: "T", fetchFn: nada, baixarMidia: nada }), AVISO_GRANDE);
 });

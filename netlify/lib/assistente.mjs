@@ -1,7 +1,8 @@
 // Entende uma mensagem em português (com o Claude, pelo AI Gateway do Netlify),
 // grava no banco do Hibraw e devolve o texto de confirmação para o WhatsApp.
 import Anthropic from "@anthropic-ai/sdk";
-import { dadosDo, uid } from "./dados.mjs";
+import { dadosDo, uid, db } from "./dados.mjs";
+import { blocoParaIA, transcrever, SemTranscricao } from "./midia.mjs";
 
 /* ---------- datas e valores (mesmas regras da página) ---------- */
 const p2 = (n) => String(n).padStart(2, "0");
@@ -68,6 +69,7 @@ const FERRAMENTA = {
           required: ["tipo"],
         },
       },
+      documento: { type: "string", enum: ["", "comprovante", "nota", "extrato", "fatura", "outro"], description: "Quando veio foto ou PDF: o que é o documento" },
     },
     required: ["acoes"],
   },
@@ -94,6 +96,21 @@ Regras:
 - Quando escrever texto (pergunta, descrição, título), escreva em português do dia a dia, curto e natural, como uma pessoa no WhatsApp. Nunca use emojis.`;
 }
 
+// Regras a mais quando a pessoa manda foto ou PDF (comprovante, nota, recibo, boleto, extrato, fatura).
+function instrucoesDocumento(nome) {
+  return `
+
+A pessoa mandou uma foto ou um PDF. Leia o documento com atenção e registre o que ele mostra. Se ela escreveu uma legenda, siga o que a legenda pedir.${nome ? `\nO nome da pessoa é ${nome}.` : ""}
+- Comprovante de Pix, TED, transferência ou pagamento: um lançamento só. Se ${nome ? "ela" : "a pessoa"} pagou ou enviou, é gasto; se recebeu, é receita. Use a data do comprovante, pago=true, e uma descrição curta com o recebedor ou o motivo (ex. "Pix para Maria", "Aluguel"). Se não der para saber se ela pagou ou recebeu, use "nao_entendi" perguntando.
+- Nota fiscal, cupom ou recibo: um gasto com o valor TOTAL pago (não lance item por item), com o nome da loja ou do serviço na descrição e a data da compra.
+- Boleto ou conta (luz, água, internet) ainda não paga: gasto com pago=false e a data de vencimento. Se tiver marca de pago, pago=true.
+- Extrato bancário: um lançamento para CADA movimentação, com a data de cada uma e pago=true. Saídas são gastos e entradas são receitas. Ignore linhas de saldo, saldo anterior, totais e bloqueios. Descrições curtas e legíveis, sem códigos (ex. "PIX ENVIADO JOAO S 1234" vira "Pix para João S.").
+- Fatura de cartão de crédito: um gasto para cada compra, com a data da compra. Se o cartão estiver entre os existentes, preencha "conta" com ele. Compra parcelada aparece uma parcela por fatura: lance só a parcela desta fatura, sem usar "parcelas". Ignore o pagamento da fatura anterior, juros já somados e totais.
+- Se o documento for de um banco ou cartão que está entre as contas existentes, preencha "conta" com ele.
+- Preencha "documento" com o tipo do documento.
+- Se a imagem não for um documento financeiro, ou estiver ilegível, use "nao_entendi" dizendo o que faltou, de um jeito simples.`;
+}
+
 /* ---------- jeito de escrever: natural, sem emojis ---------- */
 // Tira qualquer emoji que tenha escapado (texto da IA ou atalho escrito pela pessoa) e arruma os espaços.
 export const semEmoji = (s) => String(s || "")
@@ -109,7 +126,8 @@ const quando = (data, hoje) => {
 };
 const minuscula = (s) => (s ? s.charAt(0).toLowerCase() + s.slice(1) : s);
 
-async function interpretar(texto, hoje, cats, contas) {
+// conteudo: o texto da pessoa ou, com foto/PDF, a lista de blocos (documento + legenda).
+async function interpretar(conteudo, hoje, cats, contas, { documento = false, nome = "" } = {}) {
   const anthropic = new Anthropic(); // no Netlify, a chave vem do AI Gateway; no seu servidor, de ANTHROPIC_API_KEY (.env)
   // A lista de modelos do gateway muda com o tempo: tenta o configurado e, se não existir, os seguintes.
   const modelos = [...new Set([process.env.HIBRAW_MODELO, "claude-haiku-5-5", "claude-sonnet-5-5"].filter(Boolean))];
@@ -118,11 +136,11 @@ async function interpretar(texto, hoje, cats, contas) {
     try {
       r = await anthropic.messages.create({
         model,
-        max_tokens: 1500,
-        system: instrucoes(hoje, cats, contas),
+        max_tokens: documento ? 16000 : 1500, // extrato pode ter centenas de linhas
+        system: instrucoes(hoje, cats, contas) + (documento ? instrucoesDocumento(nome) : ""),
         tools: [FERRAMENTA],
         tool_choice: { type: "tool", name: "registrar" },
-        messages: [{ role: "user", content: texto.slice(0, 2000) }],
+        messages: [{ role: "user", content: typeof conteudo === "string" ? conteudo.slice(0, 2000) : conteudo }],
       });
       break;
     } catch (e) {
@@ -133,7 +151,8 @@ async function interpretar(texto, hoje, cats, contas) {
   }
   if (!r) throw ultimoErro;
   const uso = r.content.find((b) => b.type === "tool_use");
-  return Array.isArray(uso?.input?.acoes) ? uso.input.acoes.slice(0, 10) : [];
+  const acoes = Array.isArray(uso?.input?.acoes) ? uso.input.acoes.slice(0, documento ? 400 : 10) : [];
+  return documento ? Object.assign(acoes, { documento: uso?.input?.documento || "" }) : acoes;
 }
 
 const AJUDA = `Oi! Eu anoto tudo no Hibraw pra você. É só me escrever do seu jeito, por exemplo:
@@ -146,6 +165,7 @@ const AJUDA = `Oi! Eu anoto tudo no Hibraw pra você. É só me escrever do seu 
 - reunião com João amanhã às 15h
 - novo cartão Nubank, vence dia 5
 - quanto gastei este mês?
+Também dá pra mandar áudio falando o gasto, foto de comprovante, nota ou recibo, e o PDF do extrato ou da fatura do cartão. Eu leio e lanço pra você. Quando o extrato tem muita coisa, eu mostro um resumo e pergunto antes.
 Se quiser ver como está o mês, manda "resumo". E "ajuda" mostra esta lista de novo.`;
 const NAO_ENTENDI = 'Não entendi direito. Pode escrever de outro jeito? Se quiser, manda "ajuda" que eu mostro uns exemplos.';
 
@@ -212,17 +232,141 @@ async function responderAtalho(a, hoje, usuarioId) {
   }
 }
 
+/* ---------- áudios, fotos e PDFs ---------- */
+// Mais que isso num documento só (extrato, fatura) e o robô mostra um resumo e pergunta antes de lançar.
+export const LIMITE_SEM_CONFIRMAR = 3;
+const PENDENTE_HORAS = 24;
+const ehLancamento = (a) => (a.tipo === "gasto" || a.tipo === "receita") && centavos(a.valor) > 0;
+
+// "sim", "pode lançar", "ok" -> "sim"; "não", "cancela" -> "nao"; o resto -> "".
+export function respostaSimNao(texto) {
+  const t = limpar(texto).replace(/[?]/g, "").trim();
+  if (!t || t.split(" ").length > 6) return "";
+  if (/^(nao|n|cancela|cancelar|cancelado|descarta|descartar|esquece|deixa|deixa pra la|nem|negativo|melhor nao)\b/.test(t)) return "nao";
+  if (/^(sim|s|pode|ok|okay|isso|confirmo|confirma|confirmado|manda|lanca|lancar|claro|beleza|blz|bora|vai|certo|perfeito|yes|positivo|com certeza)\b/.test(t)) return "sim";
+  return "";
+}
+
+export const pendentes = {
+  async ler(u) {
+    const r = await db().sql`SELECT acoes FROM pendentes_whatsapp WHERE usuario_id = ${u} AND criado > NOW() - make_interval(hours => ${PENDENTE_HORAS})`;
+    return r.length ? r[0].acoes : null;
+  },
+  async guardar(u, acoes) {
+    await db().sql`INSERT INTO pendentes_whatsapp (usuario_id, acoes, criado) VALUES (${u}, ${JSON.stringify(acoes)}::jsonb, NOW())
+      ON CONFLICT (usuario_id) DO UPDATE SET acoes = EXCLUDED.acoes, criado = NOW()`;
+  },
+  async apagar(u) { await db().sql`DELETE FROM pendentes_whatsapp WHERE usuario_id = ${u}`; },
+};
+
+// Tira do lote o que já está no Hibraw (mesmo tipo, valor e dia). Dois iguais no extrato e um no Hibraw: entra um.
+export async function semRepetidos(acoes, hoje, usuarioId) {
+  const dataDe = (a) => (dataValida(a.data) ? a.data : hoje);
+  const meses = [...new Set(acoes.filter(ehLancamento).map((a) => "tx-" + dataDe(a).slice(0, 7)))];
+  const o = meses.length ? await dadosDo(usuarioId).lerFatias(meses) : {};
+  const existentes = new Map();
+  for (const m of meses) for (const t of o[m] || []) {
+    const k = `${t.tipo}|${t.valor}|${t.data}`;
+    existentes.set(k, (existentes.get(k) || 0) + 1);
+  }
+  const novas = [];
+  let repetidas = 0;
+  for (const a of acoes) {
+    if (!ehLancamento(a)) { novas.push(a); continue; }
+    const k = `${a.tipo === "gasto" ? "desp" : "rec"}|${centavos(a.valor)}|${dataDe(a)}`;
+    if (existentes.get(k) > 0) { existentes.set(k, existentes.get(k) - 1); repetidas++; continue; }
+    novas.push(a);
+  }
+  return { novas, repetidas };
+}
+
+const NOME_DOC = { extrato: "o extrato", fatura: "a fatura", comprovante: "o comprovante", nota: "a nota", outro: "o documento" };
+const contar = (n, um, varios) => (n === 1 ? `1 ${um}` : `${n} ${varios}`);
+function totais(acoes) {
+  const l = acoes.filter(ehLancamento);
+  const g = l.filter((a) => a.tipo === "gasto"), r = l.filter((a) => a.tipo === "receita");
+  const soma = (x) => x.reduce((s, a) => s + centavos(a.valor), 0);
+  return { l, g, r, somaG: soma(g), somaR: soma(r) };
+}
+const partes = (t) => [t.g.length && `${contar(t.g.length, "gasto", "gastos")} somando ${brl(t.somaG)}`,
+  t.r.length && `${contar(t.r.length, "entrada", "entradas")} somando ${brl(t.somaR)}`].filter(Boolean).join(" e ");
+
+// Mensagem que pede a confirmação de um lote grande.
+export function perguntaDoLote(acoes, repetidas, documento, hoje) {
+  const t = totais(acoes);
+  const datas = t.l.map((a) => (dataValida(a.data) ? a.data : hoje)).sort();
+  const periodo = datas.length && datas[0] !== datas[datas.length - 1] ? `, de ${fmtDia(datas[0])} a ${fmtDia(datas[datas.length - 1])}` : "";
+  let m = `Li ${NOME_DOC[documento] || "o documento"} e achei ${contar(t.l.length, "lançamento", "lançamentos")}${periodo}: ${partes(t)}.`;
+  const amostra = t.l.slice(0, 8).map((a) => `- ${fmtDia(dataValida(a.data) ? a.data : hoje)}, ${String(a.descricao || (a.tipo === "gasto" ? "Gasto" : "Entrada")).slice(0, 40)}: ${brl(centavos(a.valor))}${a.tipo === "receita" ? " (entrada)" : ""}`);
+  m += `\n${t.l.length > amostra.length ? "Alguns deles" : "São estes"}:\n${amostra.join("\n")}`;
+  if (t.l.length > amostra.length) m += `\ne mais ${t.l.length - amostra.length}.`;
+  if (repetidas) m += `\n${repetidas === 1 ? "Deixei de fora 1 que já estava" : `Deixei de fora ${repetidas} que já estavam`} no Hibraw.`;
+  return m + `\nPosso lançar ${t.l.length === 1 ? "esse" : t.l.length === 2 ? "os dois" : "todos"}? Me responde sim ou não.`;
+}
+
+// Responde "sim"/"não" a um lote pendente. Devolve a resposta, ou null se a mensagem não for sobre isso.
+async function confirmarPendente(texto, hoje, usuarioId) {
+  const sn = respostaSimNao(texto);
+  if (!sn) return null;
+  const acoes = await pendentes.ler(usuarioId);
+  if (!acoes) return null;
+  await pendentes.apagar(usuarioId);
+  if (sn === "nao") return "Tudo bem, não lancei nada. Se quiser, me manda o arquivo de novo depois.";
+  const { novas, repetidas } = await semRepetidos(acoes, hoje, usuarioId); // algo pode ter sido lançado enquanto isso
+  if (!novas.length) return "Esses lançamentos já estavam todos no Hibraw, não precisei lançar nada.";
+  await aplicarAcoes(novas, hoje, usuarioId);
+  const t = totais(novas);
+  return `${escolher(ABERTURAS)} lancei ${t.l.length === 1 ? "o lançamento" : "tudo"}: ${partes(t)}.` +
+    (repetidas ? ` Pulei ${contar(repetidas, "que já estava", "que já estavam")} lá.` : "") + " Dá uma olhada no painel se quiser conferir as categorias.";
+}
+
+async function nomeDe(usuarioId) {
+  try { const r = await db().sql`SELECT nome FROM usuarios WHERE id = ${usuarioId}`; return r[0]?.nome || ""; } catch { return ""; }
+}
+
+// Foto ou PDF: o Claude lê o documento. Poucos lançamentos entram direto; muitos esperam um "sim".
+async function processarDocumento(md, legenda, hoje, usuarioId, ctx) {
+  const blocos = [blocoParaIA(md), { type: "text", text: legenda ? legenda.slice(0, 2000) : "Registre o que este documento mostra." }];
+  const acoes = await interpretar(blocos, hoje, ctx.cats || [], ctx.contas || [], { documento: true, nome: await nomeDe(usuarioId) });
+  if (!acoes.length) return "Não consegui ler esse arquivo. Se puder, manda uma foto mais nítida ou o PDF original.";
+  const lanc = acoes.filter(ehLancamento);
+  if (lanc.length <= LIMITE_SEM_CONFIRMAR) return aplicarAcoes(acoes, hoje, usuarioId);
+  const { novas, repetidas } = await semRepetidos(acoes, hoje, usuarioId);
+  const restantes = novas.filter(ehLancamento);
+  if (!restantes.length) return `Li ${NOME_DOC[acoes.documento] || "o documento"}, mas tudo o que tem nele já estava no Hibraw. Não precisei lançar nada.`;
+  await pendentes.guardar(usuarioId, novas);
+  return perguntaDoLote(novas, repetidas, acoes.documento, hoje);
+}
+
 // usuarioId: dono do número de WhatsApp. Tudo é lido e gravado só nos dados dele.
-export async function processarMensagem(texto, usuarioId) {
+// midia (opcional): áudio, foto ou PDF já conferido por lerMidia() (midia.mjs).
+export async function processarMensagem(texto, usuarioId, { midia } = {}) {
   if (!usuarioId) throw new Error("processarMensagem: usuário obrigatório");
   const hoje = hojeBR();
+  texto = String(texto || "").trim();
+  let ouvido = "";
+  if (midia?.tipo === "audio") {
+    try { ouvido = await transcrever(midia); } catch (e) {
+      if (e instanceof SemTranscricao) return "Ainda não consigo ouvir áudio por aqui. Por enquanto, me escreve, por favor.";
+      throw e;
+    }
+    if (!ouvido) return "Não consegui entender o áudio. Pode mandar de novo, ou escrever?";
+    texto = [texto, ouvido].filter(Boolean).join("\n");
+  }
   const ctx = await dadosDo(usuarioId).lerFatias(["cats", "contas", "cfg"]);
+  if (midia?.tipo === "imagem" || midia?.tipo === "pdf") return semEmoji(await processarDocumento(midia, texto, hoje, usuarioId, ctx));
+  // Resposta a um extrato que está esperando confirmação ("sim" / "não").
+  const confirmacao = await confirmarPendente(texto, hoje, usuarioId);
+  if (confirmacao) return semEmoji(confirmacao);
   const rapido = acharAtalho(texto, ctx.cfg?.atalhos);
   if (rapido) return semEmoji(await responderAtalho(rapido, hoje, usuarioId));
   // Contexto para o modelo (sem travar nada enquanto ele pensa).
   const acoes = await interpretar(texto, hoje, ctx.cats || [], ctx.contas || []);
-  if (!acoes.length) return NAO_ENTENDI;
-  return semEmoji(await aplicarAcoes(acoes, hoje, usuarioId));
+  const ecoAudio = ouvido ? `Pelo áudio, entendi: "${ouvido.slice(0, 300)}". ` : "";
+  if (!acoes.length) return ecoAudio + NAO_ENTENDI;
+  // No áudio, quando o robô não entendeu, repete o que ouviu (a transcrição pode ter errado uma palavra).
+  const eco = ecoAudio && acoes.every((a) => a.tipo === "nao_entendi") ? ecoAudio : "";
+  return semEmoji(eco + (await aplicarAcoes(acoes, hoje, usuarioId)));
 }
 
 // Grava as ações já interpretadas e monta a resposta. Separado da IA para poder ser testado sozinho.

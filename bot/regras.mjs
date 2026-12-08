@@ -16,10 +16,44 @@ export const normalizar = (jid) => {
 };
 const conversaIndividual = (jid) => /@(s\.whatsapp\.net|lid)$/.test(jid);
 
-export function textoDe(msg) {
-  const m = msg?.message || {};
-  return m.conversation || m.extendedTextMessage?.text || m.ephemeralMessage?.message?.extendedTextMessage?.text || "";
+// Tira os "envelopes" que o WhatsApp põe em volta da mensagem (temporária, visualização única, documento com legenda).
+function conteudo(msg) {
+  let m = msg?.message || {};
+  for (let i = 0; i < 4; i++) {
+    const dentro = m.ephemeralMessage?.message || m.viewOnceMessage?.message || m.viewOnceMessageV2?.message
+      || m.viewOnceMessageV2Extension?.message || m.documentWithCaptionMessage?.message;
+    if (!dentro) break;
+    m = dentro;
+  }
+  return m;
 }
+
+export function textoDe(msg) {
+  const m = conteudo(msg);
+  return m.conversation || m.extendedTextMessage?.text || m.imageMessage?.caption || m.documentMessage?.caption || "";
+}
+
+// Áudio, foto ou arquivo que veio na mensagem: { tipo: "audio"|"imagem"|"documento", mimetype, nome, tamanho } ou null.
+export function midiaDe(msg) {
+  const m = conteudo(msg);
+  const tam = (x) => Number(x?.fileLength?.low ?? x?.fileLength ?? 0) || 0;
+  if (m.audioMessage) return { tipo: "audio", mimetype: m.audioMessage.mimetype || "audio/ogg", nome: "", tamanho: tam(m.audioMessage) };
+  if (m.imageMessage) return { tipo: "imagem", mimetype: m.imageMessage.mimetype || "image/jpeg", nome: "", tamanho: tam(m.imageMessage) };
+  if (m.documentMessage) return { tipo: "documento", mimetype: m.documentMessage.mimetype || "", nome: m.documentMessage.fileName || "", tamanho: tam(m.documentMessage) };
+  return null;
+}
+
+// O que o Hibraw sabe ler: áudio (vira texto), foto e PDF. Planilha, Word etc. ainda não.
+export const MAX_MIDIA = 15 * 1024 * 1024;
+const TIPOS_IMAGEM = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+export function midiaAceita(md) {
+  if (!md) return false;
+  if (md.tipo === "audio") return true;
+  const tipo = String(md.mimetype).split(";")[0].trim().toLowerCase();
+  return tipo === "application/pdf" || TIPOS_IMAGEM.includes(tipo);
+}
+export const AVISO_ARQUIVO = "Esse tipo de arquivo eu ainda não consigo ler. Me manda em PDF ou como foto que eu leio pra você.";
+export const AVISO_GRANDE = "Esse arquivo é grande demais pra mim (o limite é 15 MB). Se for um extrato, tenta mandar só o mês que interessa.";
 
 // eu = { id: "5511...:12@s.whatsapp.net", lid?: "123...:12@lid" } (sock.user)
 // enviadas = Set com os ids das respostas que o próprio bot mandou
@@ -33,7 +67,8 @@ export function deveResponder(msg, eu, enviadas, agoraSeg = Date.now() / 1000, m
   } else if (!minhaConversa || !msg.key.fromMe) return false; // só a conversa "Você", só o que você escreveu
   if (enviadas.has(msg.key.id)) return false; // resposta do próprio bot
   const texto = textoDe(msg).trim();
-  if (!texto || texto.startsWith(MARCA.trim())) return false;
+  if (texto.startsWith(MARCA.trim())) return false;
+  if (!texto && !midiaDe(msg)) return false; // nada que dê para ler (figurinha, contato, localização...)
   const quando = Number(msg.messageTimestamp?.low ?? msg.messageTimestamp ?? 0);
   if (quando && agoraSeg - quando > 120) return false; // mensagem antiga (histórico ao reconectar)
   return true;
@@ -66,14 +101,26 @@ export function podeAvisar(chave, avisados, agoraMs = Date.now()) {
 }
 
 // Manda o texto para o Hibraw e devolve a resposta (ou null quando não deve responder nada).
-export async function perguntarHibraw(msg, eu, { url, token, fetchFn = fetch, modo = "voce", avisados = new Map(), agoraMs = Date.now() }) {
+// baixarMidia(msg) -> Buffer: baixa o áudio, a foto ou o arquivo da mensagem (no index.mjs, pelo Baileys).
+export async function perguntarHibraw(msg, eu, { url, token, fetchFn = fetch, modo = "voce", avisados = new Map(), agoraMs = Date.now(), baixarMidia }) {
   const de = numeroDoRemetente(msg, eu, modo);
   const aviso = () => (podeAvisar(de || normalizar(msg.key.remoteJid), avisados, agoraMs) ? AVISO_SEM_CONTA : null);
   if (!de) return modo === "numero" ? aviso() : null; // sem número não dá para achar a conta
+  const corpo = { id: msg.key.id, de, texto: textoDe(msg).trim() };
+  const md = midiaDe(msg);
+  if (md) {
+    if (!midiaAceita(md)) return AVISO_ARQUIVO;
+    if (md.tamanho > MAX_MIDIA) return AVISO_GRANDE;
+    if (!baixarMidia) return null;
+    const dados = await baixarMidia(msg);
+    if (!dados?.length) throw new Error("não consegui baixar o arquivo do WhatsApp");
+    if (dados.length > MAX_MIDIA) return AVISO_GRANDE;
+    corpo.midia = { tipo: md.tipo, mimetype: md.mimetype, nome: md.nome, dados: Buffer.from(dados).toString("base64") };
+  }
   const r = await fetchFn(url.replace(/\/$/, "") + "/api/bot", {
     method: "POST",
     headers: { authorization: "Bearer " + token, "content-type": "application/json" },
-    body: JSON.stringify({ id: msg.key.id, de, texto: textoDe(msg).trim() }),
+    body: JSON.stringify(corpo),
   });
   if (r.status === 401) throw new Error("HIBRAW_BOT_TOKEN diferente do configurado no Hibraw");
   if (r.status === 403) {

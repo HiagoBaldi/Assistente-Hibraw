@@ -18,6 +18,7 @@ const PUBLICO = join(RAIZ, "public");
 const PORTA = Number(process.env.PORTA || 8080);
 const ENDERECO = process.env.ENDERECO || "127.0.0.1";
 const MAX_CORPO = 3 * 1024 * 1024; // a maior fatia aceita tem ~2 MB
+const MAX_CORPO_BOT = 22 * 1024 * 1024; // o bot manda áudio, foto ou PDF de até 15 MB (em base64 cresce 1/3)
 
 // Só o modo demonstração (scripts/demo.mjs) liga HIBRAW_DEMO_MOLDURA, para o protótipo de celular
 // (public/prototipo.html) mostrar o site dentro de uma moldura DA PRÓPRIA ORIGEM. Fora dele, nada pode emoldurar o site.
@@ -47,7 +48,7 @@ for (const nome of FUNCOES) {
 }
 const achaRota = (caminho) => rotas.find((r) => r.re.test(caminho));
 
-function lerCorpo(req) {
+function lerCorpo(req, MAX_CORPO) {
   return new Promise((ok, erro) => {
     const partes = []; let total = 0;
     // Passou do limite: para de guardar, mas lê até o fim para conseguir responder 413 (sem cortar a conexão).
@@ -88,7 +89,7 @@ const servidor = http.createServer(async (req, res) => {
     const url = new URL(req.url, `${proto}://${host}`);
     const rota = achaRota(url.pathname);
     if (rota) {
-      const corpo = req.method === "GET" || req.method === "HEAD" ? undefined : await lerCorpo(req);
+      const corpo = req.method === "GET" || req.method === "HEAD" ? undefined : await lerCorpo(req, rota.nome === "bot" ? MAX_CORPO_BOT : MAX_CORPO);
       const headers = new Headers();
       for (const [k, v] of Object.entries(req.headers)) if (v != null) headers.set(k, Array.isArray(v) ? v.join(", ") : v);
       const pedido = new Request(url, { method: req.method, headers, body: corpo });

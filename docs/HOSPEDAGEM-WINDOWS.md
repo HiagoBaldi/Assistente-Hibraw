@@ -116,6 +116,7 @@ Preencha:
 | `HIBRAW_BOT_TOKEN` | outra senha longa inventada (o site e o bot usam para se reconhecer) |
 | `BOT_NUMERO` | o número do chip do Hibraw, com DDI e DDD, só números (ex.: `5511999998888`) |
 | `ANTHROPIC_API_KEY` | a chave da IA, se você criou |
+| `GROQ_API_KEY` | chave gratuita da Groq (console.groq.com), para o robô ouvir áudios. Fotos e PDFs não precisam dela. |
 
 Deixe os outros como estão (`BOT_MODO=numero`, `HIBRAW_URL`, `BOT_ENVIO_PORTA`, `HIBRAW_BOT_ENVIO_URL` já vêm certos).
 
@@ -245,3 +246,4 @@ Start-ScheduledTask -TaskName Hibraw
 | Alguém perdeu o celular e o número | Para proteger a conta, ninguém consegue destravar sem o WhatsApp antigo. A pessoa recupera o mesmo número na operadora (segunda via do chip) e instala o WhatsApp de novo. Se o número for perdido de vez, a conta fica travada: crie uma conta nova para ela. |
 | "Acesso negado" ao salvar o `.env` | Abra o Bloco de Notas como administrador: o `.env` fica protegido de propósito. |
 | O WhatsApp responde "Não consegui registrar" | Falta ou está errada a `ANTHROPIC_API_KEY` no `.env` (para frases livres). Os atalhos funcionam sem ela. |
+| O robô diz que "ainda não consegue ouvir áudio" | Falta a `GROQ_API_KEY` (ou `OPENAI_API_KEY`) no `.env`. Coloque e reinicie a tarefa Hibraw. |
