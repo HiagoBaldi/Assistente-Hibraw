@@ -820,6 +820,13 @@ function faturas(c){
   const m={};txDeCartao(c).forEach(t=>{const f=faturaDe(c,t.data),x=m[f.chave]||(m[f.chave]={...f,cartao:c,itens:[],total:0,aberto:0});x.itens.push(t);x.total+=t.valor;if(!t.pago)x.aberto+=t.valor});
   return Object.values(m).sort((a,b)=>a.vence.localeCompare(b.vence));
 }
+/* Compra antiga parcelada: parcelas que caem na fatura anterior à atual (ou antes) já foram pagas.
+   Fora do cartão, vale a data: parcela com data que já passou. */
+const parcelaAntiga=(contaId,data)=>{const c=S.contas.find(x=>x.id===contaId);return c&&ehCartao(c)?faturaDe(c,data).chave<faturaDe(c,hoje()).chave:data<hoje()};
+const RE_PARC=/^(.*) \((\d+)\/(\d+)\)$/;
+// Outras parcelas da mesma compra: pelo grupo (lançamentos novos) ou pela descrição "X (k/n)" na mesma conta (antigos).
+function parcelasDaCompra(t){const m=RE_PARC.exec(t.desc||'');if(!m)return[];
+  return S.tx.filter(x=>{if(x.tipo!==t.tipo||x.contaId!==t.contaId||x.transf||x.inv||x.meta)return false;if(t.grupo)return x.grupo===t.grupo;const k=RE_PARC.exec(x.desc||'');return k&&k[1]===m[1]&&k[3]===m[3]})}
 const faturasAPagar=()=>S.contas.filter(ehCartao).flatMap(faturas).filter(f=>f.aberto>0);
 const limiteUsado=c=>txDeCartao(c).filter(t=>!t.pago).reduce((a,t)=>a+t.valor,0);
 const idsCartoes=()=>new Set(S.contas.filter(ehCartao).map(c=>c.id));
@@ -894,7 +901,21 @@ function detalheCartao(c){
   <section class="card"><h2>Compras da fatura</h2>${itens.length?`<div class="tab-wrap"><table class="tab-fat"><thead><tr><th>Situação</th><th>Data</th><th>Descrição</th><th>Categoria</th><th class="num">Valor</th><th class="num">Ações</th></tr></thead><tbody>
     ${itens.map(t=>{const cat=S.cats.find(x=>x.id===t.catId);return `<tr><td><span class="pill ${t.pago?'ok':''}">${t.pago?'Paga':'Na fatura'}</span></td><td>${fmtDia(t.data)}</td><td><b>${esc(t.desc)}</b></td><td><span class="tab-cat">${bolhaCat(cat)}${esc(cat?nomeCat(cat.id):'Sem categoria')}</span></td><td class="num neg">− ${brl(t.valor)}</td>
       <td class="num"><button class="btn sm ghost" data-a="editTx" data-id="${esc(t.id)}">Editar</button><button class="btn sm ghost danger" data-a="excluirTx" data-id="${esc(t.id)}" data-duplo="1">Excluir</button></td></tr>`}).join('')}
-    </tbody></table></div>`:'<p class="empty">Nenhuma compra nesta fatura.</p>'}</section>`;
+    </tbody></table></div>`:'<p class="empty">Nenhuma compra nesta fatura.</p>'}</section>
+  ${comprasParceladas(c)}`;
+}
+/* Compras parceladas do cartão: cada compra com todas as parcelas (pagas e futuras) e a fatura de cada uma. */
+function comprasParceladas(c){
+  const g={};txDeCartao(c).forEach(t=>{const m=RE_PARC.exec(t.desc||'');if(!m)return;const k=t.grupo||(m[1]+'|'+m[3]);(g[k]=g[k]||{k,nome:m[1],n:+m[3],l:[]}).l.push({t,i:+m[2]})});
+  const l=Object.values(g).map(x=>{x.l.sort((a,b)=>a.i-b.i);x.pagas=x.l.filter(p=>p.t.pago).length;x.falta=x.l.filter(p=>!p.t.pago).reduce((a,p)=>a+p.t.valor,0);x.prox=x.l.find(p=>!p.t.pago);return x})
+    .sort((a,b)=>(!a.prox)-(!b.prox)||(a.l[0].t.data<b.l[0].t.data?1:-1));
+  if(!l.length)return '';
+  const linha=x=>{const aberta=U.parcVer===x.k,v=x.l[0].t.valor;
+    return `<tr><td><b>${esc(x.nome)}</b><br><span class="muted">compra em ${fmtDia(x.l[0].t.data)}</span></td><td style="min-width:140px">${regua(x.pagas,x.n,'')}<span class="muted">${x.pagas} de ${x.n} pagas</span></td><td class="num">${x.n}× ${brl(v)}</td><td class="num ${x.falta?'neg':''}">${x.falta?'− '+brl(x.falta):'<span class="pill ok">Quitada</span>'}</td><td>${x.prox?esc(fmtMes(faturaDe(c,x.prox.t.data).chave)):'—'}</td>
+      <td class="num"><button class="btn sm ghost" data-a="parcVer" data-k="${esc(x.k)}" aria-expanded="${aberta}">${aberta?'Esconder':'Ver parcelas'}</button></td></tr>`+
+      (aberta?x.l.map(p=>`<tr class="${p.t.pago?'paga':''}"><td>${p.i}/${x.n}</td><td>${fmtDia(p.t.data)}</td><td class="num">− ${brl(p.t.valor)}</td><td><span class="pill ${p.t.pago?'ok':''}">${p.t.pago?'Paga':'Na fatura'}</span></td><td>${esc(fmtMes(faturaDe(c,p.t.data).chave))}</td><td class="num"><button class="btn sm ghost" data-a="editTx" data-id="${esc(p.t.id)}">Editar</button></td></tr>`).join(''):'')};
+  return `<section class="card"><div class="head"><h2>Compras parceladas</h2><span class="sp"></span><span class="muted">${l.filter(x=>x.prox).length} em andamento</span></div><div class="tab-wrap"><table class="tab-fat"><thead><tr><th>Compra</th><th>Parcelas</th><th class="num">Valor</th><th class="num">Falta pagar</th><th>Próxima fatura</th><th class="num">Ações</th></tr></thead><tbody>
+    ${l.map(linha).join('')}</tbody></table></div></section>`;
 }
 V.cartoes=()=>{
   const aberto=U.cartaoVer&&S.contas.find(c=>c.id===U.cartaoVer&&ehCartao(c));if(aberto)return detalheCartao(aberto);
@@ -1798,9 +1819,17 @@ function txAtualizar(){
   const i=$('#f-data'),d=i.value,h=hoje(),kd=i.dataset.outro?'outro':d===h?'0':d===addDias(h,-1)?'-1':'outro';
   document.querySelectorAll('[data-a="txData"]').forEach(b=>b.classList.toggle('on',b.dataset.d===kd));
   i.hidden=kd!=='outro';
+  // Compra antiga parcelada: oferece marcar as parcelas das faturas anteriores como pagas.
+  const la=$('#tx-antes');if(la){let qtd=0,tot=0;const contaId=$('#f-contaId').value,nc=conta&&ehCartao(conta);
+    if(F&&F.editando){const t=F.tx;qtd=t?parcelasDaCompra(t).filter(x=>!x.pago&&parcelaAntiga(x.contaId,x.data)).length:0}
+    else if(tipo!=='meta'&&d){tot=Math.min(48,Math.max(1,parseInt(($('#f-parc')||{}).value)||1));const dia=dt(d).getDate();if(tot>1)for(let k=0;k<tot;k++)if(parcelaAntiga(contaId,addMeses(d,k,dia)))qtd++}
+    la.hidden=!qtd;$('#tx-antes-l').textContent=rec?'Parcelas anteriores já recebidas':'Parcelas anteriores já pagas';
+    $('#tx-antes-d').textContent=!qtd?'':F&&F.editando?`Marca ${qtd===1?'1 parcela':qtd+' parcelas'} desta compra ${nc?'de faturas anteriores':'com data passada'} como ${rec?'recebidas':'pagas'}`
+      :`${qtd} de ${tot} parcelas ${nc?'caem em faturas anteriores à atual':'têm data que já passou'}`}
 }
 document.addEventListener('change',e=>{if(e.target.id!=='f-data'||!$('#tx-tit'))return;const p=$('#f-pago');if(e.target.value>hoje()&&!p.disabled)p.checked=false;txAtualizar()}); // data futura = ainda vai pagar
 document.addEventListener('click',e=>{if(!e.target.closest('.pick'))fecharPicks()});
+document.addEventListener('input',e=>{if(e.target.id==='f-parc'&&$('#tx-tit'))txAtualizar()});
 function formTx(t,padrao,titulo){
   if(t&&t.inv)return formTxInv(t); // parcela, aporte, lance... ligado a Patrimônio
   if(t&&t.meta)return formGuardar(t.meta,t.tipo,t); // dinheiro guardado ou resgatado de uma meta
@@ -1814,23 +1843,29 @@ function formTx(t,padrao,titulo){
     ${linha(ICO_TX.valor,`<span class="tx-rs">R$</span><input id="f-valor" inputmode="decimal" placeholder="0,00" autocomplete="off" aria-label="Valor" value="${v.valor?esc((v.valor/100).toFixed(2).replace('.',',')):''}">`,'tx-valor')}
     ${linha(ICO_TX.pago,`<label class="tx-sw" for="f-pago"><span id="tx-pago-l">Foi paga</span><small id="tx-pago-d"></small></label><span class="sp"></span><input type="checkbox" class="switch" id="f-pago"${v.pago?' checked':''}>`)}
     ${linha(ICO_TX.data,`<div class="chips" role="group" aria-label="Data"><button type="button" class="chip" data-a="txData" data-d="0">Hoje</button><button type="button" class="chip" data-a="txData" data-d="-1">Ontem</button><button type="button" class="chip" data-a="txData" data-d="outro">Outros…</button></div><input type="date" id="f-data" value="${esc(v.data)}" aria-label="Data">`)}
+    ${linha(ICO_TX.pago,`<label class="tx-sw" for="f-antes"><span id="tx-antes-l">Parcelas anteriores já pagas</span><small id="tx-antes-d"></small></label><span class="sp"></span><input type="checkbox" class="switch" id="f-antes"${novo?' checked':''}>`,'tx-antes" id="tx-antes" hidden data-x="')}
     ${linha(ICO_TX.desc,`<input id="f-desc" placeholder="Descrição" autocomplete="off" aria-label="Descrição" value="${esc(v.desc||'')}">`)}
     ${pick('catId')}${pick('contaId')}
     <details class="tx-mais"${v.pessoaId?' open':''}><summary>Mais detalhes</summary><div class="tx-mais-c">
       <label class="fld"><span>Pessoa</span><select id="f-pessoaId">${op(S.pessoas,'Ninguém').map(o=>`<option value="${esc(o.v)}"${o.v===(v.pessoaId||'')?' selected':''}>${esc(o.t)}</option>`).join('')}</select></label>
       ${novo?`<label class="fld"><span>Número de parcelas mensais</span><input type="number" id="f-parc" min="1" max="48" value="${esc(v.parc||1)}"></label>`:''}</div>
     </details>`;
-  abrirForm({titulo:'',classe:'tx-form',corpo,editando:!novo,foco:'#f-valor',aoAbrir:()=>{if(![hoje(),addDias(hoje(),-1)].includes(v.data))$('#f-data').dataset.outro='1';txAtualizar()},
+  abrirForm({titulo:'',classe:'tx-form',corpo,editando:!novo,tx:t,foco:'#f-valor',aoAbrir:()=>{if(![hoje(),addDias(hoje(),-1)].includes(v.data))$('#f-data').dataset.outro='1';txAtualizar()},
     rodape:novo?'<button type="button" class="btn ghost" data-a="salvarNova">Salvar e criar nova</button><button class="btn pri">Salvar</button>':'<button type="button" class="btn ghost" data-a="fechar">Cancelar</button><button class="btn pri">Salvar</button>',
     criarNova:o=>{formTx(null,{tipo:o.tipo,data:o.data,contaId:o.contaId,catId:o.catId,pago:o.pago});const e=$('#f-err');e.style.color='var(--pos)';e.textContent='Salvo! Pode lançar o próximo.'},
-    campos:[{k:'tipo'},{k:'valor',l:'Valor',t:'money'},{k:'pago',t:'check'},{k:'data',l:'Data',req:true},{k:'desc',l:'Descrição',req:true},{k:'catId'},{k:'contaId'},{k:'pessoaId'}].concat(novo?[{k:'parc'}]:[]),
+    campos:[{k:'tipo'},{k:'valor',l:'Valor',t:'money'},{k:'pago',t:'check'},{k:'data',l:'Data',req:true},{k:'desc',l:'Descrição',req:true},{k:'catId'},{k:'contaId'},{k:'pessoaId'},{k:'antes',t:'check'}].concat(novo?[{k:'parc'}]:[]),
     salvar(o){
       // Despesa no cartão de crédito só fica paga quando a fatura for paga.
       if(o.tipo==='desp'&&idsCartoes().has(o.contaId))o.pago=false;
-      if(novo){const n=Math.min(48,Math.max(1,parseInt(o.parc)||1)),dia=dt(o.data).getDate(),datas=[];delete o.parc;
-        for(let i=0;i<n;i++){const d=addMeses(o.data,i,dia);S.tx.push({...o,id:uid(),data:d,desc:n>1?`${o.desc} (${i+1}/${n})`:o.desc,pago:i===0?o.pago:false});datas.push(d)}
+      const antes=o.antes;delete o.antes;
+      if(novo){const n=Math.min(48,Math.max(1,parseInt(o.parc)||1)),dia=dt(o.data).getDate(),datas=[],grupo=n>1?uid():'';delete o.parc;
+        for(let i=0;i<n;i++){const d=addMeses(o.data,i,dia),velha=n>1&&antes&&parcelaAntiga(o.contaId,d),x={...o,id:uid(),data:d,desc:n>1?`${o.desc} (${i+1}/${n})`:o.desc,pago:(i===0&&o.pago)||velha};
+          if(grupo)x.grupo=grupo;if(velha)x.pagaAntes=true; /* paga antes de cadastrar: não passa pelo pagamento da fatura */
+          S.tx.push(x);datas.push(d)}
         salvarTx(...datas)}
-      else{const ant=t.data;if(t.fatPaga&&o.contaId===t.contaId)o.pago=true; /* compra de fatura já paga continua paga */Object.assign(t,o);salvarTx(ant,t.data)}
+      else{const ant=t.data,datas=[ant];if((t.fatPaga||t.pagaAntes)&&o.contaId===t.contaId)o.pago=true; /* compra de fatura já paga continua paga */Object.assign(t,o);datas.push(t.data);
+        if(antes)parcelasDaCompra(t).forEach(x=>{if(!x.pago&&parcelaAntiga(x.contaId,x.data)){x.pago=true;x.pagaAntes=true;datas.push(x.data)}});
+        salvarTx(...datas)}
     },
     excluir:novo?null:()=>{S.tx=S.tx.filter(x=>x!==t);salvarTx(t.data)}});
 }
@@ -1839,14 +1874,21 @@ function formCartao(){
   const cartoes=S.contas.filter(c=>c.tipo==='Cartão de crédito');
   if(!cartoes.length){abrirForm({titulo:'Nenhum cartão cadastrado',campos:[],botao:'Cadastrar cartão',salvar(){setTimeout(()=>formConta(null,true),0)}});$('#f-err').style.color='var(--ink)';$('#f-err').textContent='Cadastre um cartão de crédito primeiro para lançar despesas nele.';return}
   const novo=true;
-  abrirForm({titulo:'Despesa no cartão',valores:{contaId:cartoes[0].id,data:hoje(),parc:1},
+  abrirForm({titulo:'Despesa no cartão',valores:{contaId:cartoes[0].id,data:hoje(),parc:1,antes:true},
     campos:[{k:'desc',l:'Descrição',req:true},{k:'valor',l:'Valor total (R$)',t:'money'},{k:'contaId',l:'Cartão',t:'select',o:cartoes.map(c=>({v:c.id,t:c.nome}))},{k:'data',l:'Data da compra',t:'date',req:true},
-      {k:'catId',l:'Categoria',t:'select',o:opCats('Sem categoria','desp')},{k:'parc',l:'Número de parcelas',t:'number'}],
+      {k:'catId',l:'Categoria',t:'select',o:opCats('Sem categoria','desp')},{k:'parc',l:'Número de parcelas',t:'number'},
+      {k:'antes',l:'Compra antiga: as parcelas das faturas anteriores à atual já foram pagas',t:'check'}],
     salvar(o){
-      const n=Math.min(48,Math.max(1,parseInt(o.parc)||1)),dia=dt(o.data).getDate(),cada=Math.round(o.valor/n),datas=[];
-      for(let i=0;i<n;i++){const d=addMeses(o.data,i,dia);
-        S.tx.push({id:uid(),tipo:'desp',desc:n>1?`${o.desc} (${i+1}/${n})`:o.desc,valor:i===n-1?o.valor-cada*(n-1):cada,data:d,catId:o.catId,contaId:o.contaId,pessoaId:'',pago:false});datas.push(d)} // no cartão, tudo fica a pagar até a fatura ser paga
-      salvarTx(...datas)}});
+      const n=Math.min(48,Math.max(1,parseInt(o.parc)||1)),dia=dt(o.data).getDate(),cada=Math.round(o.valor/n),datas=[],grupo=n>1?uid():'';
+      for(let i=0;i<n;i++){const d=addMeses(o.data,i,dia),velha=n>1&&o.antes&&parcelaAntiga(o.contaId,d);
+        const x={id:uid(),tipo:'desp',desc:n>1?`${o.desc} (${i+1}/${n})`:o.desc,valor:i===n-1?o.valor-cada*(n-1):cada,data:d,catId:o.catId,contaId:o.contaId,pessoaId:'',pago:velha}; // no cartão, fica a pagar até a fatura ser paga
+        if(grupo)x.grupo=grupo;if(velha)x.pagaAntes=true;S.tx.push(x);datas.push(d)}
+      salvarTx(...datas)},
+    // A opção de parcelas já pagas só aparece quando alguma parcela cai numa fatura anterior à atual.
+    aoAbrir(){const ver=()=>{const el=$('#f-antes'),d=$('#f-data').value,n=Math.min(48,Math.max(1,parseInt($('#f-parc').value)||1));if(!el)return;
+      const dia=d?dt(d).getDate():1;let q=0;if(d&&n>1)for(let k=0;k<n;k++)if(parcelaAntiga($('#f-contaId').value,addMeses(d,k,dia)))q++;
+      const l=el.closest('label');l.hidden=!q;l.style.display=q?'':'none';if(!q)el.checked=true};
+      ['#f-data','#f-parc','#f-contaId'].forEach(s=>{$(s).addEventListener('input',ver);$(s).addEventListener('change',ver)});ver()}});
 }
 // Transferência: sai de uma conta e entra em outra. Gera dois lançamentos ligados (não contam como gasto nem receita).
 function formTransf(t){
@@ -2053,6 +2095,7 @@ const A={
   abrirCartao(el){U.cartaoVer=el.dataset.id;U.fatChave='';render();scrollTo(0,0)},
   cartaoVoltar(){U.cartaoVer=null;render()},
   fatMes(el){U.fatChave=mesMais(U.fatChave,+el.dataset.n);render()},
+  parcVer(el){U.parcVer=U.parcVer===el.dataset.k?'':el.dataset.k;render()},
   excluirTx(el){const t=achar(S.tx,el.dataset.id);if(t){S.tx=S.tx.filter(x=>x!==t);salvarTx(t.data);render()}},
   txTipo(el){
     // "Meta": leva o valor, a conta e a data digitados para o "Guardar na meta".
@@ -2142,7 +2185,7 @@ document.addEventListener('click',e=>{
   if(el.dataset.duplo==='1'){el.dataset.duplo='2';el.textContent='Clique de novo para confirmar';return}
   const f=A[el.dataset.a];if(f)f(el);
 });
-const LEITURA_OK=new Set(['invAba','invVer','invAbrir','invVoltar','invTudo','invExportar','invTabela','calcular','desPer','desMover','desHoje','abrirCartao','cartaoVoltar','fatMes','verCartao','limparFiltro','mes','dia','agHoje','tarVer','tema','sair','menu','palToggle','paleta','fechar','modeloAtivo']);
+const LEITURA_OK=new Set(['invAba','invVer','invAbrir','invVoltar','invTudo','invExportar','invTabela','calcular','desPer','desMover','desHoje','abrirCartao','cartaoVoltar','fatMes','parcVer','verCartao','limparFiltro','mes','dia','agHoje','tarVer','tema','sair','menu','palToggle','paleta','fechar','modeloAtivo']);
 document.addEventListener('change',e=>{if(e.target.id==='filtro-conta'){U.filtroConta=e.target.value;render();return}});
 document.addEventListener('change',e=>{const el=e.target;if(!(el.dataset&&el.dataset.a==='selTx'&&U.selTx))return;if(el.checked)U.selTx.add(el.dataset.id);else U.selTx.delete(el.dataset.id);render()});
 // Tarefas que vêm das contas: marcar paga a conta; numa fatura, abre o "Pagar fatura" para escolher a conta.
