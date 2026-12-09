@@ -72,6 +72,17 @@ body.leitura #cfg-nome,body.leitura #cfg-antec{pointer-events:none;opacity:.6}
 .meta-val b:first-child{font-size:24px}
 .meta-barra{height:10px}
 .cat-ico.g{width:42px;height:42px}
+.esc-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:6px;max-height:212px;overflow:auto;padding:2px}
+.esc-grade.cores{grid-template-columns:repeat(auto-fill,minmax(34px,1fr));max-height:none}
+.esc-op{display:grid;place-items:center;height:42px;border:1px solid var(--line);border-radius:10px;background:none;color:var(--cc,var(--marca));cursor:pointer;padding:0;font:inherit}
+.esc-op svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.esc-op.auto{align-content:center;gap:1px}.esc-op.auto svg{width:16px;height:16px}.esc-op small{font-size:10px;color:var(--muted);line-height:1}
+.esc-op:hover{background:color-mix(in srgb,var(--cc,var(--marca)) 10%,transparent)}
+.esc-op[aria-checked="true"]{border-color:var(--cc,var(--marca));background:color-mix(in srgb,var(--cc,var(--marca)) 16%,transparent);box-shadow:0 0 0 1px var(--cc,var(--marca))}
+.esc-grade.cores .esc-op{height:34px;border-radius:50%;color:var(--ink,currentColor)}
+.esc-grade.cores .esc-op i{width:22px;height:22px;border-radius:50%;display:block}
+.esc-grade.cores .esc-op[aria-checked="true"]{background:none;border-color:currentColor;box-shadow:0 0 0 2px currentColor}
+.cor-auto{background:conic-gradient(var(--c1),var(--c2),var(--c3),var(--c4),var(--c5),var(--c6),var(--c7),var(--c1))}
 .cat-ico.g svg{width:22px;height:22px}
 @media (max-width:760px){.dash{grid-template-columns:minmax(0,1fr)}.dash>*{grid-column:auto!important}}
 @media (min-width:1700px){

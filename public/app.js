@@ -599,6 +599,68 @@ const ICONES_CAT={
   viagem:['Viagem','M3 13l18-8-5 16-4-6z M12 15l9-10'],
   familia:['Família','M9 11a4 4 0 1 0 0-8a4 4 0 0 0 0 8z M2 21a7 7 0 0 1 14 0 M17 11a3 3 0 1 0 0-6 M22 21a6 6 0 0 0-4-5.6'],
   celular:['Celular','M7 2h10v20H7z M11 18h2'],
+  carrinho:['Mercado','M3 4h2.5l2.2 11h10.6l2-8H6.6 M8.3 19.5a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0-2.4 0 M15.8 19.5a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0-2.4 0'],
+  cafe:['Café','M4 9h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z M16 11h1.5a2.5 2.5 0 0 1 0 5H16 M8 3.5v2.5 M12 3.5v2.5'],
+  pizza:['Pizza','M12 21L3 6.5c5.5-3.3 12.5-3.3 18 0z M4.8 9.4c4.6-2.3 9.8-2.3 14.4 0 M10 11h.01 M14 13h.01 M11.5 16h.01'],
+  lanche:['Lanche','M4 10.5C4 7 7.6 4.5 12 4.5S20 7 20 10.5z M3 14h18 M4.5 17.5h15c0 1.4-1 2.5-2.5 2.5h-10c-1.5 0-2.5-1.1-2.5-2.5z'],
+  bebida:['Bebidas','M7 3h10c0 5-2 8-5 8s-5-3-5-8z M12 11v9 M8 21h8'],
+  cerveja:['Bar','M5 8h10v12H5z M15 11h2.5a2 2 0 0 1 2 2v2.5a2 2 0 0 1-2 2H15 M5 8a2.5 2.5 0 0 1 2-4.3a3 3 0 0 1 5 0a2.5 2.5 0 0 1 3 4.3 M8.5 12v5 M11.5 12v5'],
+  fruta:['Feira','M12 7.5c-2-1.5-7-1.5-7 4.5c0 4 2.5 8.5 5 8.5c1 0 1.3-.5 2-.5s1 .5 2 .5c2.5 0 5-4.5 5-8.5c0-6-5-6-7-4.5z M12 7.5c0-2 1-3.5 3-4.5'],
+  padaria:['Padaria','M5 11.5a3.5 3.5 0 0 1 1-7h12a3.5 3.5 0 0 1 1 7V19a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z M9.5 9l-1 3 M14 9l-1 3'],
+  predio:['Apartamento','M4 21V3h11v18 M15 9h5v12 M2 21h20 M7.5 7h4 M7.5 11h4 M7.5 15h4 M17.5 13v.01 M17.5 17v.01'],
+  chave:['Aluguel','M3.5 15.5a4 4 0 1 0 8 0a4 4 0 1 0-8 0 M10.5 12.5L20 3 M16 7l3 3 M13.5 9.5l2 2'],
+  ferramenta:['Manutenção','M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z'],
+  lampada:['Ideias','M9 18h6 M10 21h4 M12 3a6 6 0 0 0-3.5 10.9c.4.4.5 1 .5 1.6V18h6v-2.5c0-.6.1-1.2.5-1.6A6 6 0 0 0 12 3z'],
+  agua:['Água','M12 3s-6.5 7-6.5 11.5a6.5 6.5 0 0 0 13 0C18.5 10 12 3 12 3z'],
+  gas:['Gás','M8 6h8 M10 6V3h4v3 M6 9a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z M6 12h12'],
+  wifi:['Internet','M2 8.5a15 15 0 0 1 20 0 M5 12a10 10 0 0 1 14 0 M8.5 15.5a5 5 0 0 1 7 0 M12 19h.01'],
+  cama:['Cama','M3 19V6 M3 13h18v6 M21 13a3 3 0 0 0-3-3h-8v3 M5 10.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0'],
+  sofa:['Móveis','M5 11V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3 M3 13a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3z M5 18v2 M19 18v2'],
+  limpeza:['Limpeza','M7 9h7v12H7z M9 9V6h3v3 M12 6h3l2-2 M18 7h.01 M20 5h.01 M20 9h.01'],
+  onibus:['Ônibus','M5 4h14a1 1 0 0 1 1 1v12H4V5a1 1 0 0 1 1-1z M4 11h16 M7 17v3 M17 17v3 M7.5 14h.01 M16.5 14h.01 M8 7.5h8'],
+  moto:['Moto','M2.5 16a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M14.5 16a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M6 16h6l3-6h-4 M15 10l3 6 M13.5 6H16l-1 4'],
+  bicicleta:['Bicicleta','M2.5 16a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M14.5 16a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M6 16l3.5-7h6L18 16 M12 16L9 9 M7.5 6h3 M15.5 9l-1-3h2'],
+  combustivel:['Combustível','M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16 M3 21h12 M4 10h10 M14 8h2a2 2 0 0 1 2 2v6a1.5 1.5 0 0 0 3 0V8l-3-3'],
+  aviao:['Avião','M21 15.5v-2L13.5 9V4a1.5 1.5 0 0 0-3 0v5L3 13.5v2l7.5-2.5v5L8 19.5V21l4-1 4 1v-1.5L13.5 18v-5z'],
+  mala:['Mala','M4 7h16v13H4z M9 7V4h6v3 M8 7v13 M16 7v13'],
+  local:['Passeio','M12 21s-7-6-7-11.5a7 7 0 0 1 14 0C19 15 12 21 12 21z M9.5 9.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0'],
+  estacionamento:['Estacionamento','M4 3h16v18H4z M9.5 17V7H13a3 3 0 0 1 0 6H9.5'],
+  remedio:['Remédios','M10.5 20.5a5 5 0 0 1-7-7l6.5-6.5a5 5 0 0 1 7 7z M8.5 8.5l7 7'],
+  academia:['Academia','M5 7h3v10H5z M16 7h3v10h-3z M8 12h8 M2 10h3v4H2z M19 10h3v4h-3z'],
+  dente:['Dentista','M7 3c-2.5 0-4 2-4 4.5c0 3 1.5 4 2 7S6 21 7.5 21c2 0 1.5-6 4.5-6s2.5 6 4.5 6c1.5 0 2-3.5 2.5-6.5s2-4 2-7C21 5 19.5 3 17 3c-2 0-3 1-5 1S9 3 7 3z'],
+  oculos:['Óculos','M2.5 15a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M14.5 15a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M9.5 14.5a3 3 0 0 1 5 0 M2.5 14l2-7 M21.5 14l-2-7'],
+  coracao:['Amor','M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 2.8C19.5 15.4 12 20 12 20z'],
+  cinema:['Cinema','M5 9l2 12h10l2-12z M9.5 9l.5 12 M14.5 9L14 21 M5 9a2.5 2.5 0 0 1 2-4a2.5 2.5 0 0 1 4.5-1.5a2.5 2.5 0 0 1 4 .5a2.5 2.5 0 0 1 3.5 5'],
+  ingresso:['Ingressos','M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z M15 7v2 M15 11v2 M15 15v2'],
+  musica:['Música','M9 18V5l11-2v13 M3 18a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M14 16a3 3 0 1 0 6 0a3 3 0 1 0-6 0'],
+  jogo:['Games','M6 8h12a4 4 0 0 1 4 4.5l-.6 4a2.5 2.5 0 0 1-4.4 1.2L15 15.5H9l-2 2.2a2.5 2.5 0 0 1-4.4-1.2l-.6-4A4 4 0 0 1 6 8z M7.5 10.5v3 M6 12h3 M15.5 11.5h.01 M17.5 13h.01'],
+  livro:['Livros','M4 4.5A1.5 1.5 0 0 1 5.5 3H20v15H5.5A1.5 1.5 0 0 0 4 19.5z M4 19.5A1.5 1.5 0 0 0 5.5 21H20v-3 M8 7h8'],
+  bola:['Esportes','M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0 M12 8l3.5 2.5-1.3 4H9.8l-1.3-4z M12 8V3.5 M15.5 10.5l4.8-1.5 M14.2 14.5l2.8 4 M9.8 14.5l-2.8 4 M8.5 10.5L3.7 9'],
+  praia:['Praia','M3 12a9 8.5 0 0 1 18 0z M12 12v8.5 M7.5 12c0-4 2-7.5 4.5-8.5 M16.5 12c0-4-2-7.5-4.5-8.5 M8 21h8'],
+  festa:['Festa','M12 2.5a6 6.5 0 0 0-6 6.5c0 4 3.2 7 6 7s6-3 6-7a6 6.5 0 0 0-6-6.5z M12 16l-1.2 1.8h2.4z M12 17.8c0 1.8-2 2.2-2 3.7 M9 7a3 3 0 0 1 2-2'],
+  camera:['Fotos','M3 8h4l2-3h6l2 3h4v12H3z M8.5 13.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0'],
+  cartao:['Cartão','M3 6h18v12H3z M3 10h18 M7 15h4'],
+  cofre:['Poupança','M5 11c0-3 3-5.5 7.5-5.5S20 8 20 11.5c0 2-1 3.5-2.5 4.5V20H15v-2h-4.5v2H8v-3.5C6 15.5 5 13.5 5 11z M5 11c-1 0-2-.5-2-2 M15.5 10h.01 M10.5 5.7V4h3v1.6'],
+  banco:['Banco','M3 10l9-6 9 6 M5 10v8 M9.5 10v8 M14.5 10v8 M19 10v8 M3 20h18'],
+  moeda:['Moedas','M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0 M14.5 9a2.5 2 0 0 0-2.5-1.5c-1.5 0-2.5.8-2.5 2s1 1.8 2.5 2 2.5.8 2.5 2-1 2-2.5 2a2.5 2 0 0 1-2.5-1.5 M12 6v1.5 M12 16.5V18'],
+  carteira:['Carteira','M3 7a2 2 0 0 1 2-2h12v3 M3 7v11a2 2 0 0 0 2 2h15V8H5a2 2 0 0 1-2-1z M16 14h.01'],
+  recibo:['Boletos','M5 3h14v18l-2.3-1.5L14.3 21 12 19.5 9.7 21l-2.4-1.5L5 21z M8.5 8h7 M8.5 12h7 M8.5 16h4'],
+  alta:['Rendimentos','M3 17l6-6 4 4 8-8 M15 7h6v6'],
+  beleza:['Beleza','M3 6a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M3 18a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M8.2 7.8L20 19 M8.2 16.2L20 5'],
+  joia:['Joias','M6 3h12l4 6-10 12L2 9z M2 9h20 M9 3L7.5 9 12 21l4.5-12L15 3'],
+  relogio:['Relógio','M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0 M12 7v5l3 2'],
+  computador:['Computador','M3 4h18v12H3z M8 20h8 M12 16v4'],
+  tv:['TV','M3 7h18v13H3z M8 3l4 4 4-4'],
+  globo:['Mundo','M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0 M3 12h18 M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z'],
+  correio:['Correio','M3 5h18v14H3z M3 6l9 7 9-7'],
+  planta:['Jardim','M12 21v-9 M12 12c0-4 3-7 8-7 0 5-3 7-8 7z M12 15c0-3-2.5-5.5-7-5.5 0 4 2.5 5.5 7 5.5z M7 21h10'],
+  sol:['Sol','M8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0 M12 2v2 M12 20v2 M4.9 4.9l1.4 1.4 M17.7 17.7l1.4 1.4 M2 12h2 M20 12h2 M4.9 19.1l1.4-1.4 M17.7 6.3l1.4-1.4'],
+  seguro:['Seguros','M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z M9 12l2 2 4-4'],
+  guardachuva:['Proteção','M3 12a9 9 0 0 1 18 0z M12 12v6.5a2 2 0 0 1-4 0 M12 3v0'],
+  trofeu:['Conquistas','M8 4h8v6a4 4 0 0 1-8 0z M8 6H5a3 3 0 0 0 3.2 3.8 M16 6h3a3 3 0 0 1-3.2 3.8 M12 14v4 M8 21h8 M9.5 18h5'],
+  doacao:['Doações','M12 10.5s-4-2.4-4-5.2A2.2 2.2 0 0 1 12 4a2.2 2.2 0 0 1 4 1.3c0 2.8-4 5.2-4 5.2z M3 13v8 M3 14h3l3.5-1.5H13a1.5 1.5 0 0 1 0 3h-3 M13 15.5l4.5-2a1.5 1.5 0 0 1 1.5 2.6L13 19.5H6.5L3 21'],
+  igreja:['Igreja','M12 2v4 M10 4h4 M12 6l-6 5v10h12V11z M10 21v-4a2 2 0 0 1 4 0v4 M3 21h18'],
+  calendario:['Mensalidades','M4 5h16v15H4z M4 9h16 M8 3v4 M16 3v4 M8 13h2 M14 13h2 M8 16.5h2'],
   outros:['Etiqueta','M3 12V4h8l10 10-8 8z M7.5 7.5h.01']};
 const PALAVRAS_CAT=[[/morad|casa|alugu|condom|reforma/,'casa'],[/aliment|mercad|restaur|comida|lanch|padar|ifood|delivery/,'comida'],[/transp|carro|combust|gasol|uber|onibus|estacion|moto/,'carro'],[/saud|farmac|medic|hospital|dent|academ/,'saude'],[/viag|ferias|passag|hotel/,'viagem'],[/lazer|divers|cinema|festa|hobby|jogo/,'lazer'],[/conta|servic|luz|energ|agua|internet/,'luz'],[/impost|taxa|tribut|iptu|ipva/,'imposto'],[/salar|labore|holerite/,'salario'],[/venda|loja|comerc/,'venda'],[/educa|escola|curso|faculd|livro/,'estudo'],[/roupa|vestu|moda|calcad/,'roupa'],[/invest|aplica|poupan|reserva/,'investimento'],[/presen|doac/,'presente'],[/\bpet|cachorr|gato|veterin/,'pet'],[/assinat|stream|netflix|spotify/,'assinatura'],[/famil|filh|crianc/,'familia'],[/celular|telefon/,'celular'],[/receita|dinheiro|extra|reembols/,'dinheiro']];
 function icoCat(c){
@@ -607,7 +669,11 @@ function icoCat(c){
   const pai=c.pai&&S.cats.find(x=>x.id===c.pai);return pai?icoCat(pai):'outros';
 }
 const svgIco=d=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
-const bolhaCat=c=>`<span class="cat-ico" style="--cc:${c?(c.tipo==='rec'?'var(--pos)':corCat(c.id)):'var(--muted)'}">${svgIco(ICONES_CAT[icoCat(c)][1])}</span>`;
+// Cor escolhida pela pessoa (só na categoria principal; as subcategorias seguem a principal). Sem cor: vem da paleta.
+const CORES_CAT=[['#2a78d6','Azul'],['#0b93b0','Turquesa'],['#1baf7a','Verde'],['#6d8f1f','Oliva'],['#e0a000','Amarelo'],['#eb6834','Laranja'],
+  ['#e34948','Vermelho'],['#d1497b','Rosa'],['#a03fd6','Roxo'],['#6250d6','Anil'],['#8b5e3c','Marrom'],['#6b7a80','Cinza']];
+const corPropria=id=>{const r=raizCat(id);return r&&/^#[0-9a-f]{6}$/i.test(r.cor||'')?r.cor:''};
+const bolhaCat=c=>`<span class="cat-ico" style="--cc:${c?(corPropria(c.id)||(c.tipo==='rec'?'var(--pos)':corCat(c.id))):'var(--muted)'}">${svgIco(ICONES_CAT[icoCat(c)][1])}</span>`;
 /* Bancos: nome, iniciais, cor do cartão, cor do texto e se tem logo em /bancos/<chave>.svg
    (logos do acervo público github.com/Tgentil/Bancos-em-SVG; sem logo, mostra as iniciais na cor do banco). */
 const BANCOS={nubank:['Nubank','Nu','#820ad1','#fff',1],banestes:['Banestes','Bs','#004b8d','#fff',1],itau:['Itaú','It','#ec7000','#fff',1],bradesco:['Bradesco','Br','#cc092f','#fff',1],
@@ -640,7 +706,7 @@ function marcaBandeira(k){
   if(k==='hiper')return '<span class="bandeira txt hiper" aria-label="Hipercard">Hiper</span>';
   return '';
 }
-function corCat(id){const r=raizCat(id),i=r?principais('desp').findIndex(c=>c.id===r.id):-1;return i>=0&&i<7?`var(--c${i+1})`:'var(--c-outras)'}
+function corCat(id){const cp=corPropria(id);if(cp)return cp;const r=raizCat(id),i=r?principais('desp').findIndex(c=>c.id===r.id):-1;return i>=0&&i<7?`var(--c${i+1})`:'var(--c-outras)'}
 function gastosPorCat(mes){
   // Todas as despesas do mês, pagas e a pagar: o que você lança aparece na hora.
   const m={};semTransf().filter(t=>t.tipo==='desp'&&t.data.startsWith(mes)).forEach(t=>{
@@ -1148,7 +1214,7 @@ V.metas=()=>{
 function formMeta(m){
   abrirForm({titulo:m?'Editar meta':'Nova meta',valores:m||{ico:''},
     campos:[{k:'nome',l:'O que você quer conquistar',req:true},{k:'alvo',l:'Valor da meta (R$)',t:'money'},{k:'data',l:'Quero alcançar até (opcional)',t:'date'},
-      {k:'ico',l:'Ícone',t:'select',o:[{v:'',t:'Escolher pelo nome'}].concat(Object.entries(ICONES_CAT).map(([k,x])=>({v:k,t:x[0]})))}].concat(m?[]:[{k:'inicial',l:'Já tenho guardado (R$, opcional)',t:'money',req:false}]),
+      {k:'ico',l:'Ícone',t:'icones'}].concat(m?[]:[{k:'inicial',l:'Já tenho guardado (R$, opcional)',t:'money',req:false}]),
     salvar(o){if(m)Object.assign(m,o);else metas().push({...o,id:uid()});salvar('cfg')},
     excluir:m?()=>{const mv=movsMeta(m.id);S.tx=S.tx.filter(t=>t.meta!==m.id);S.cfg.metas=metas().filter(x=>x!==m);salvar('cfg');if(mv.length)salvarTx(...mv.map(t=>t.data))}:null});
   if(m){$('#f-err').style.color='var(--muted)';$('#f-err').textContent='Excluir a meta devolve para as contas o dinheiro que foi guardado nela.'}
@@ -1770,6 +1836,7 @@ function abrirForm(cfg){
   F=cfg;const v=cfg.valores||{};
   const campos=cfg.campos.map(c=>{const id='f-'+c.k,val=v[c.k];let inp;
     if(c.t==='check')return `<label class="chk"><input type="checkbox" id="${id}"${val?' checked':''}> ${esc(c.l)}</label>`;
+    if(c.t==='icones'||c.t==='cores')return gradeEscolha(c,id,val);
     if(c.t==='select')inp=`<select id="${id}">${c.o.map(o=>`<option value="${esc(o.v)}"${String(val??'')===String(o.v)?' selected':''}>${esc(o.t)}</option>`).join('')}</select>`;
     else if(c.t==='area')inp=`<textarea id="${id}" rows="4">${esc(val??'')}</textarea>`;
     else if(c.t==='money')inp=`<input id="${id}" inputmode="decimal" placeholder="0,00" value="${val!=null&&val!==''?esc((val/100).toFixed(2).replace('.',',')):''}">`;
@@ -1782,6 +1849,7 @@ function abrirForm(cfg){
   m.innerHTML=`<div class="scrim" data-a="fechar"></div><form class="sheet ${cfg.classe||''}" id="form" novalidate>${cfg.corpo!=null?cfg.corpo:`<h2>${esc(cfg.titulo)}</h2>${campos}`}<p class="err" id="f-err" role="alert"></p>
   <div class="sheet-foot">${cfg.excluir?'<button type="button" class="btn danger" data-a="excluirForm" data-duplo="1">Excluir</button>':''}<span class="sp"></span>${cfg.rodape!=null?cfg.rodape:`<button type="button" class="btn ghost" data-a="fechar">Cancelar</button><button class="btn ${cfg.perigo?'danger':'pri'}">${esc(cfg.botao||'Salvar')}</button>`}</div></form>`;
   m.hidden=false;const p=m.querySelector(cfg.foco||'input:not([type=hidden]),select');if(p)p.focus();
+  atualizarEscolha();
   if(cfg.aoAbrir)cfg.aoAbrir();
 }
 function fechar(){$('#modal').hidden=true;$('#modal').innerHTML='';F=null}
@@ -1800,6 +1868,23 @@ document.addEventListener('submit',e=>{
   if(denovo)cfg.criarNova(o); // "Salvar e criar nova"
 });
 const op=(l,vazioTxt)=>[{v:'',t:vazioTxt}].concat(l.map(x=>({v:x.id,t:x.nome})));
+/* Escolha de ícone (desenhos) e de cor (bolinhas) nos formulários: o valor fica num campo escondido "f-<chave>". */
+function gradeEscolha(c,id,val){
+  val=val||'';const ico=c.t==='icones';
+  const bt=(v,titulo,dentro,extra)=>`<button type="button" class="esc-op${extra||''}" role="radio" aria-checked="${val===v}" data-v="${esc(v)}" title="${esc(titulo)}" aria-label="${esc(titulo)}">${dentro}</button>`;
+  const ops=ico?bt('','Automático (pelo nome)',`${svgIco(ICONES_CAT.outros[1])}<small>Auto</small>`,' auto')+Object.entries(ICONES_CAT).map(([k,x])=>bt(k,x[0],svgIco(x[1]))).join('')
+    :bt('','Automática (paleta dos gráficos)','<i class="cor-auto"></i>')+CORES_CAT.map(([h,n])=>bt(h,n,`<i style="background:${h}"></i>`)).join('');
+  return `<div class="fld"><span>${esc(c.l)}</span><input type="hidden" id="${id}" value="${esc(val)}"><div class="esc-grade ${ico?'icos':'cores'}" role="radiogroup" aria-label="${esc(c.l)}" data-campo="${id}">${ops}</div>${c.dica?`<small>${esc(c.dica)}</small>`:''}</div>`;
+}
+// Mostra no botão "Auto" o ícone que o nome escolheria, e pinta os ícones com a cor escolhida.
+function atualizarEscolha(){
+  const g=$('.esc-grade.icos');if(!g)return;const nome=$('#f-nome'),cor=$('#f-cor');
+  const a=g.querySelector('.auto svg path');if(a&&nome)a.setAttribute('d',ICONES_CAT[icoCat({nome:nome.value})][1]);
+  g.style.setProperty('--cc',cor&&cor.value?cor.value:'var(--marca)');
+}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.esc-op');if(!b)return;
+  const g=b.parentElement;g.querySelectorAll('.esc-op').forEach(x=>x.setAttribute('aria-checked',x===b));$('#'+g.dataset.campo).value=b.dataset.v;atualizarEscolha()});
+document.addEventListener('input',e=>{if(e.target.id==='f-nome')atualizarEscolha()});
 
 /* ---------- formulários de cada coisa ---------- */
 // Novo lançamento: ícones das linhas e as listas de categoria/conta com ícone.
@@ -1976,7 +2061,7 @@ function formCat(c,paiId){
   const opPai=[{v:'',t:'Nenhuma (é uma categoria principal)'}].concat(principais().filter(x=>!c||x.id!==c.id).map(x=>({v:x.id,t:x.nome+(x.tipo==='rec'?' (receita)':' (despesa)')})));
   abrirForm({titulo:c?(c.pai?'Editar subcategoria':'Editar categoria'):pai?'Nova subcategoria em '+pai.nome:'Nova categoria',valores:c||{tipo:pai?pai.tipo:'desp',pai:paiId||''},
     campos:[{k:'nome',l:'Nome',req:true},{k:'tipo',l:'Tipo',t:'select',o:[{v:'desp',t:'Despesa'},{v:'rec',t:'Receita'}]},
-      {k:'ico',l:'Ícone',t:'select',o:[{v:'',t:'Escolher pelo nome'}].concat(Object.entries(ICONES_CAT).map(([k,x])=>({v:k,t:x[0]})))}].concat(temFilhas?[]:[{k:'pai',l:'Dentro de qual categoria (para subcategoria)',t:'select',o:opPai}]),
+      {k:'ico',l:'Ícone',t:'icones'}].concat((c&&c.pai)||pai?[]:[{k:'cor',l:'Cor do ícone',t:'cores',dica:'Vale também nos gráficos. As subcategorias usam a cor da categoria principal.'}]).concat(temFilhas?[]:[{k:'pai',l:'Dentro de qual categoria (para subcategoria)',t:'select',o:opPai}]),
     salvar(o){
       if(o.pai){const p=S.cats.find(x=>x.id===o.pai);if(p)o.tipo=p.tipo}else o.pai='';
       const dup=S.cats.some(x=>x!==c&&(x.pai||'')===(o.pai||'')&&x.nome.toLowerCase()===o.nome.toLowerCase()); /* categorias de fábrica não têm "pai" */if(dup)return 'Já existe uma categoria com esse nome aqui.';
@@ -1990,7 +2075,7 @@ V.categorias=()=>{
       <div class="acts"><button class="btn sm ghost" data-a="novaSub" data-id="${esc(c.id)}">+ Subcategoria</button><button class="btn sm ghost" data-a="editCat" data-id="${esc(c.id)}">Editar</button></div></li>`+
       fs.map(f=>`<li class="row cat-sub">${bolhaCat(f)}<div class="what"><b>› ${esc(f.nome)}</b><span>${usoDe(f.id)} lançamentos</span></div><div class="acts"><button class="btn sm ghost" data-a="editCat" data-id="${esc(f.id)}">Editar</button></div></li>`).join('')}),'Nenhuma categoria.')};
   return `<div class="head"><h1>Categorias</h1><span class="sp"></span><button class="btn pri" data-a="novaCat">Nova categoria</button></div>
-  <section class="card"><p class="muted" style="margin:0">Crie categorias principais e, dentro delas, subcategorias (ex.: Alimentação › Mercado, Alimentação › Restaurante). Nos gráficos, as subcategorias somam na categoria principal. A cor de cada categoria nos gráficos vem da paleta escolhida em Ajustes.</p></section>
+  <section class="card"><p class="muted" style="margin:0">Crie categorias principais e, dentro delas, subcategorias (ex.: Alimentação › Mercado, Alimentação › Restaurante). Nos gráficos, as subcategorias somam na categoria principal. A cor de cada categoria vem da paleta escolhida em Ajustes, a não ser que você escolha uma cor ao editar a categoria.</p></section>
   <div class="grid2"><section class="card"><h2>Despesas</h2>${bloco('desp')}</section><section class="card"><h2>Receitas</h2>${bloco('rec')}</section></div>`;
 };
 
