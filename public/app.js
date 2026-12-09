@@ -515,8 +515,25 @@ function situacao(t){
 }
 // Transferências entre contas mexem no saldo de cada conta, mas não são entrada nem saída de dinheiro.
 const semTransf=()=>S.tx.filter(t=>!t.transf);
+/* Dinheiro que entra e sai das contas (saldo do mês, gráfico e entradas e saídas).
+   Compra no cartão não tira dinheiro da conta: ela fica "no cartão" até a fatura ser paga.
+   Quem sai da conta é o pagamento da fatura, na data em que foi pago. Enquanto a fatura está em aberto,
+   ela conta como "a pagar" no dia do vencimento. Compra marcada como paga sem um pagamento de fatura
+   (ajuste das faturas antigas) continua contando como paga na data da compra. */
+const compraCartao=(t,ids)=>t.tipo==='desp'&&!t.transf&&ids.has(t.contaId);
+function movCaixa(mes){
+  const ids=idsCartoes(),l=[];
+  for(const t of S.tx){
+    if(!t.data.startsWith(mes))continue;
+    if(t.transf){if(t.fatura&&t.tipo==='desp')l.push({data:t.data,tipo:'desp',valor:t.valor,pago:true});continue}
+    if(compraCartao(t,ids)){if(t.pago&&!t.fatPaga)l.push({data:t.data,tipo:'desp',valor:t.valor,pago:true});continue}
+    l.push({data:t.data,tipo:t.tipo,valor:t.valor,pago:!!t.pago});
+  }
+  faturasAPagar().forEach(f=>{if(f.vence.startsWith(mes))l.push({data:f.vence,tipo:'desp',valor:f.aberto,pago:false})});
+  return l;
+}
 function resumo(mes){
-  const l=semTransf().filter(t=>t.data.startsWith(mes)),som=f=>l.filter(f).reduce((a,t)=>a+t.valor,0);
+  const l=movCaixa(mes),som=f=>l.filter(f).reduce((a,t)=>a+t.valor,0);
   return{rec:som(t=>t.tipo==='rec'&&t.pago),pago:som(t=>t.tipo==='desp'&&t.pago),aPagar:som(t=>t.tipo==='desp'&&!t.pago),aReceber:som(t=>t.tipo==='rec'&&!t.pago)};
 }
 function saldoConta(c){return (c.saldo||0)+S.tx.filter(t=>t.contaId===c.id&&t.pago).reduce((a,t)=>a+(t.tipo==='rec'?t.valor:-t.valor),0)}
@@ -552,7 +569,8 @@ const lista=(itens,vazioTxt)=>itens.length?`<ul class="rows">${itens.join('')}</
 const seletorMes=(k='mes')=>`<div class="mes"><button class="btn sm" data-a="mes" data-k="${k}" data-n="-1" aria-label="Mês anterior">‹</button><b>${fmtMes(U[k])}</b><button class="btn sm" data-a="mes" data-k="${k}" data-n="1" aria-label="Próximo mês">›</button></div>`;
 function grafico(mes,W=640){
   const [y,m]=mes.split('-').map(Number),n=new Date(y,m,0).getDate(),real=[],proj=[];let a=0,b=0;
-  for(let d=1;d<=n;d++){const dia=mes+'-'+p2(d);for(const t of semTransf()){if(t.data!==dia)continue;const v=t.tipo==='rec'?t.valor:-t.valor;b+=v;if(t.pago)a+=v}real.push(a);proj.push(b)}
+  const mov=movCaixa(mes);
+  for(let d=1;d<=n;d++){const dia=mes+'-'+p2(d);for(const t of mov){if(t.data!==dia)continue;const v=t.tipo==='rec'?t.valor:-t.valor;b+=v;if(t.pago)a+=v}real.push(a);proj.push(b)}
   const mn=Math.min(0,...real,...proj),mx=Math.max(0,...real,...proj),H=W<500?170:210,pl=10,pr=10,pt=18,pb=24,span=(mx-mn)||1;
   const X=i=>pl+(W-pl-pr)*i/(n-1),Y=v=>pt+(H-pt-pb)*(1-(v-mn)/span);
   const cam=arr=>arr.map((v,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)).join(' ');
@@ -823,9 +841,10 @@ V.inicio=()=>{
   <section class="card d-saldo"><div class="head"><h3>Saldo do mês</h3><span class="sp"></span>${seletorMes()}</div>
     <div class="big ${saldo<0?'neg':''}">${brl(saldo)}</div>
     <div class="kpis"><div class="kpi"><span>Recebido</span><b class="pos">${brl(r.rec)}</b></div><div class="kpi"><span>Pago</span><b>${brl(r.pago)}</b></div>${(()=>{
-      // Gasto no cartão de crédito neste mês (todos os cartões), com o detalhe de cada um ao passar o mouse.
+      // Compras deste mês que ainda estão no cartão (fatura não paga), com o detalhe de cada cartão ao passar o mouse.
+      // Ao pagar a fatura, elas saem daqui e o pagamento entra em "Pago".
       const cartoes=S.contas.filter(c=>c.tipo==='Cartão de crédito');if(!cartoes.length)return '';
-      const por=cartoes.map(c=>({c,v:semTransf().filter(t=>t.tipo==='desp'&&t.contaId===c.id&&t.data.startsWith(U.mes)).reduce((a,t)=>a+t.valor,0)}));
+      const por=cartoes.map(c=>({c,v:txDeCartao(c).filter(t=>!t.pago&&t.data.startsWith(U.mes)).reduce((a,t)=>a+t.valor,0)}));
       const tot=por.reduce((a,x)=>a+x.v,0),dica=por.map(x=>`${x.c.nome}: ${brl(x.v)}`).join(' · ');
       return `<a class="kpi kpi-link" href="#transacoes" data-a="verCartao" data-dica="${esc(dica)}"><span>No cartão de crédito</span><b>${brl(tot)}</b></a>`})()}<div class="kpi"><span>A pagar</span><b class="${r.aPagar?'neg':''}">${brl(r.aPagar)}</b></div><div class="kpi"><span>A receber</span><b>${brl(r.aReceber)}</b></div><div class="kpi"><span>Previsto no fim do mês</span><b>${brl(saldo+r.aReceber-r.aPagar)}</b></div></div>
     <div class="graf" data-g="saldo">${grafico(U.mes)}</div></section>
