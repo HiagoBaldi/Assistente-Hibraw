@@ -969,7 +969,7 @@ function detalheCartao(c){
   // Gastos da fatura por categoria (subcategoria soma na principal).
   const porCat={};itens.forEach(t=>{const r=raizCat(t.catId),k=r?r.id:'';(porCat[k]=porCat[k]||{c:r,v:0,n:0}).v+=t.valor;porCat[k].n++});
   const cats=Object.values(porCat).sort((a,b)=>b.v-a.v);
-  return `<div class="head"><button class="btn sm ghost" data-a="cartaoVoltar">‹ Cartões</button><h1>${esc(c.nome)}</h1><span class="sp"></span><button class="btn" data-a="editConta" data-id="${esc(c.id)}">Editar cartão</button><button class="btn pri" data-a="maisCartao">Nova compra</button></div>
+  return `<div class="head"><button class="btn sm ghost" data-a="cartaoVoltar">‹ Cartões</button><h1>${esc(c.nome)}</h1><span class="sp"></span><button class="btn" data-a="editConta" data-id="${esc(c.id)}">Editar cartão</button><button class="btn pri" data-a="maisCartao" data-id="${esc(c.id)}">Nova compra</button></div>
   <div class="fat-topo">${cartaoVisual(c)}
     <section class="card"><div class="mes fat-mes"><button class="btn sm" data-a="fatMes" data-n="-1" aria-label="Fatura anterior">‹</button><b>Fatura de ${esc(fmtMes(f.chave))}</b><button class="btn sm" data-a="fatMes" data-n="1" aria-label="Próxima fatura">›</button></div>
       <div class="kpis"><div class="kpi"><span>Total da fatura</span><b>${brl(f.total)}</b></div><div class="kpi"><span>A pagar</span><b class="${f.aberto?'neg':''}">${brl(f.aberto)}</b></div>${c.limite>0?`<div class="kpi"><span>Limite disponível</span><b class="${disp<0?'neg':''}">${brl(disp)}</b></div>`:''}</div>
@@ -1966,11 +1966,12 @@ function formTx(t,padrao,titulo){
     excluir:novo?null:()=>{S.tx=S.tx.filter(x=>x!==t);salvarTx(t.data)}});
 }
 /* ---------- botão + : atalhos de lançamento ---------- */
-function formCartao(){
-  const cartoes=S.contas.filter(c=>c.tipo==='Cartão de crédito');
+// fixo: id do cartão quando a compra é lançada de dentro da tela dele (o cartão já vem certo e não se escolhe).
+function formCartao(fixo){
+  const cartoes=S.contas.filter(c=>c.tipo==='Cartão de crédito'),cf=fixo&&cartoes.find(c=>c.id===fixo);
   if(!cartoes.length){abrirForm({titulo:'Nenhum cartão cadastrado',campos:[],botao:'Cadastrar cartão',salvar(){setTimeout(()=>formConta(null,true),0)}});$('#f-err').style.color='var(--ink)';$('#f-err').textContent='Cadastre um cartão de crédito primeiro para lançar despesas nele.';return}
   const novo=true;
-  abrirForm({titulo:'Despesa no cartão',valores:{contaId:cartoes[0].id,data:hoje(),parc:1,antes:true},
+  abrirForm({titulo:cf?`Nova compra no ${cf.nome}`:'Despesa no cartão',valores:{contaId:(cf||cartoes[0]).id,data:hoje(),parc:1,antes:true},
     campos:[{k:'desc',l:'Descrição',req:true},{k:'valor',l:'Valor total (R$)',t:'money'},{k:'contaId',l:'Cartão',t:'select',o:cartoes.map(c=>({v:c.id,t:c.nome}))},{k:'data',l:'Data da compra',t:'date',req:true},
       {k:'catId',l:'Categoria',t:'select',o:opCats('Sem categoria','desp')},{k:'parc',l:'Número de parcelas',t:'number'},
       {k:'antes',l:'Compra antiga: as parcelas das faturas anteriores à atual já foram pagas',t:'check'}],
@@ -1981,7 +1982,8 @@ function formCartao(){
         if(grupo)x.grupo=grupo;if(velha)x.pagaAntes=true;S.tx.push(x);datas.push(d)}
       salvarTx(...datas)},
     // A opção de parcelas já pagas só aparece quando alguma parcela cai numa fatura anterior à atual.
-    aoAbrir(){const ver=()=>{const el=$('#f-antes'),d=$('#f-data').value,n=Math.min(48,Math.max(1,parseInt($('#f-parc').value)||1));if(!el)return;
+    aoAbrir(){if(cf){const l=$('#f-contaId').closest('label');l.hidden=true;l.style.display='none'}
+      const ver=()=>{const el=$('#f-antes'),d=$('#f-data').value,n=Math.min(48,Math.max(1,parseInt($('#f-parc').value)||1));if(!el)return;
       const dia=d?dt(d).getDate():1;let q=0;if(d)for(let k=0;k<n;k++)if(compraAntiga($('#f-contaId').value,addMeses(d,k,dia),n))q++;
       const l=el.closest('label');l.hidden=!q;l.style.display=q?'':'none';if(!q)el.checked=true};
       ['#f-data','#f-parc','#f-contaId'].forEach(s=>{$(s).addEventListener('input',ver);$(s).addEventListener('change',ver)});ver()}});
@@ -2224,7 +2226,7 @@ const A={
   mais(el){$('#mais-menu')?fecharMaisMenu():abrirMaisMenu(el)},
   maisDesp(){fecharMaisMenu();formTx(null,{tipo:'desp',pago:true},'Nova despesa')},
   maisRec(){fecharMaisMenu();formTx(null,{tipo:'rec',pago:true},'Nova receita')},
-  maisCartao(){fecharMaisMenu();formCartao()},
+  maisCartao(el){fecharMaisMenu();formCartao(el&&el.dataset.id)},
   maisTransf(){fecharMaisMenu();formTransf()},
   menuMovel(){document.body.classList.contains("menu-movel")?fecharMenuMovel():abrirMenuMovel()},
   menu(el){
