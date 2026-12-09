@@ -369,15 +369,18 @@ export async function processarMensagem(texto, usuarioId, { midia } = {}) {
   return semEmoji(eco + (await aplicarAcoes(acoes, hoje, usuarioId)));
 }
 
-// Vencimento (AAAA-MM-DD) da fatura em que cai uma compra no cartão: mesma regra do painel.
-function vencimentoFatura(c, data) {
+// Fatura do cartão: mesma regra do painel. A compra cai na fatura pelo dia de fechamento; a parcela i (0, 1, 2...)
+// cai i faturas depois. Devolve o vencimento (AAAA-MM-DD) da fatura da parcela.
+export function vencimentoParcela(c, dataCompra, i = 0) {
   const f0 = +c.fecha, v0 = +c.venc, V = v0 >= 1 && v0 <= 31 ? v0 : 10;
   const F = f0 >= 1 && f0 <= 31 ? f0 : (v0 || 10) > 7 ? (v0 || 10) - 7 : (v0 || 10) + 21;
   const naData = (y, m, d) => { const x = new Date(y, m, Math.min(d, new Date(y, m + 1, 0).getDate())); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
-  const [y, m, d] = data.split("-").map(Number);
+  const [y, m, d] = dataCompra.split("-").map(Number);
   const fecha = naData(y, d > Math.min(F, new Date(y, m, 0).getDate()) ? m : m - 1, F);
   const [fy, fm] = fecha.split("-").map(Number);
-  return V > F ? naData(fy, fm - 1, V) : naData(fy, fm, V);
+  const vence = V > F ? naData(fy, fm - 1, V) : naData(fy, fm, V);
+  const [vy, vm] = vence.split("-").map(Number);
+  return naData(vy, vm - 1 + i, V);
 }
 
 // Grava as ações já interpretadas e monta a resposta. Separado da IA para poder ser testado sozinho.
@@ -397,17 +400,17 @@ export async function aplicarAcoes(acoes, hoje = hojeBR(), usuarioId) {
         const pago = noCartao ? false : typeof a.pago === "boolean" ? a.pago : data <= hoje;
         const n = Math.min(48, Math.max(1, parseInt(a.parcelas) || 1));
         const desc = String(a.descricao || (tipo === "desp" ? "Gasto" : "Receita")).slice(0, 80);
-        const dia = dt(data).getDate(), grupo = n > 1 ? uid() : "";
-        // Compra antiga no cartão: parcelas de faturas que já venceram já foram pagas no banco.
+        const dia = dt(data).getDate(), grupo = n > 1 || noCartao ? uid() : "";
+        // Compra antiga no cartão: parcelas de faturas que já venceram já foram pagas no banco (igual ao painel).
         let jaPagas = 0;
         for (let i = 0; i < n; i++) {
           const d = addMeses(data, i, dia), id = "tx-" + d.slice(0, 7);
-          const velha = noCartao && vencimentoFatura(conta, d) < hoje;
+          const velha = noCartao && vencimentoParcela(conta, data, i) < hoje;
           if (velha) jaPagas++;
           const fatia = await extra(id);
           fatia.push({ id: uid(), desc: n > 1 ? `${desc} (${i + 1}/${n})` : desc, valor, tipo, catId: cat ? cat.id : "",
             contaId: conta ? conta.id : "", pessoaId: "", data: d, pago: (i === 0 && pago) || velha, origem: "whatsapp",
-            ...(grupo ? { grupo } : {}), ...(velha ? { pagaAntes: true } : {}) });
+            ...(grupo ? { grupo } : {}), ...(noCartao ? { parc: i + 1, nparc: n, compra: data, nome: desc } : {}), ...(velha ? { pagaAntes: true } : {}) });
           mudou.add(id);
         }
         // Ex.: "Pronto, anotei o gasto de R$ 50,00 com Mercado hoje, em Alimentação, no Nubank. Já está como pago."
