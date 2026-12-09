@@ -26,6 +26,12 @@ function item(x, i) {
   for (const v of x.valores || []) if (!v || !data(v.data) || !centavos(v.valor)) return `${onde}: atualização de valor inválida`;
   for (const r of x.resgates || []) if (!r || !data(r.data) || !centavos(r.bruto) || !centavos(r.ir)) return `${onde}: resgate inválido`;
   for (const a of x.anexos || []) if (!a || !texto(a.nome, 200) || !texto(a.link, 1000)) return `${onde}: anexo inválido`;
+  const k = x.cripto;
+  if (k != null) {
+    if (typeof k !== "object" || Array.isArray(k) || typeof k.id !== "string" || !/^[a-z0-9][a-z0-9-]{0,79}$/.test(k.id)) return `${onde}: moeda inválida`;
+    if (!texto(k.simbolo, 20) || !texto(k.nomeMoeda, 80) || !num(k.qtd, 0, 1e15)) return `${onde}: quantidade de cripto inválida`;
+  }
+  for (const r of x.resgates || []) if (r.qtd != null && !num(r.qtd, 0, 1e15)) return `${onde}: resgate inválido`;
   const f = x.fin;
   if (f != null) {
     if (typeof f !== "object" || !centavos(f.principal) || !num(f.taxaMes, 0, 20) || !num(f.n, 1, 600) || !num(f.pagasAntes, 0, 600)) return `${onde}: financiamento inválido`;

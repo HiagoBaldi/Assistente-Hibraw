@@ -1304,9 +1304,42 @@ V.desempenho=()=>{
 /* ---------- Patrimônio: financiamentos, consórcios, previdência privada e investimentos ----------
    Cálculos em public/calc.js (HCalc); ligação com os lançamentos em public/investimentos.js (HInv). Aqui só a tela. */
 const HC=window.HCalc,HI=window.HInv;
-const ABAS_INV=[['resumo','Resumo'],['fin','Financiamentos'],['cons','Consórcios'],['prev','Previdência'],['inv','Investimentos'],['calc','Calculadoras'],['hist','Histórico']];
-const NOVO_DA_ABA={fin:['financiamento','Novo financiamento'],cons:['consorcio','Novo consórcio'],prev:['previdencia','Nova previdência'],inv:['cdb','Novo investimento']};
-const idxInv=()=>S.cfg.indices||{};
+const ABAS_INV=[['resumo','Resumo'],['fin','Financiamentos'],['cons','Consórcios'],['prev','Previdência'],['inv','Investimentos'],['cripto','Cripto'],['calc','Calculadoras'],['hist','Histórico']];
+const NOVO_DA_ABA={fin:['financiamento','Novo financiamento'],cons:['consorcio','Novo consórcio'],prev:['previdencia','Nova previdência'],inv:['cdb','Novo investimento'],cripto:['cripto','Nova cripto']};
+// Os índices (CDI, IPCA) são informados por você; as cotações de cripto vêm sozinhas (veja atualizarCotacoes).
+const idxInv=()=>({...(S.cfg.indices||{}),cotacoes:COT.precos});
+
+/* Cripto: preço de mercado em reais, buscado pelo servidor do Hibraw no CoinGecko a cada minuto enquanto o painel está aberto.
+   O último preço fica guardado neste navegador, para o valor aparecer na hora ao abrir (e sem internet). */
+const MOEDAS=[['bitcoin','BTC','Bitcoin'],['ethereum','ETH','Ethereum'],['tether','USDT','Tether (dólar digital)'],['usd-coin','USDC','USD Coin'],['solana','SOL','Solana'],
+  ['ripple','XRP','XRP'],['binancecoin','BNB','BNB'],['cardano','ADA','Cardano'],['dogecoin','DOGE','Dogecoin'],['tron','TRX','TRON'],['the-open-network','TON','Toncoin'],
+  ['avalanche-2','AVAX','Avalanche'],['chainlink','LINK','Chainlink'],['polkadot','DOT','Polkadot'],['litecoin','LTC','Litecoin'],['bitcoin-cash','BCH','Bitcoin Cash'],
+  ['shiba-inu','SHIB','Shiba Inu'],['pepe','PEPE','Pepe'],['sui','SUI','Sui'],['stellar','XLM','Stellar'],['near','NEAR','NEAR'],['uniswap','UNI','Uniswap'],
+  ['polygon-ecosystem-token','POL','Polygon (POL)'],['cosmos','ATOM','Cosmos'],['monero','XMR','Monero']];
+const COT_KEY='hibraw-cotacoes';
+const COT={precos:{},lido:0,erro:'',buscando:false};
+try{const c=JSON.parse(localStorage.getItem(COT_KEY)||'{}');if(c&&typeof c==='object')COT.precos=c}catch(e){}
+const idsCripto=()=>[...new Set((S&&S.inv||[]).filter(x=>x.cripto&&x.cripto.id&&!['resgatado','cancelado'].includes(x.status)).map(x=>x.cripto.id))];
+async function atualizarCotacoes(forcar){
+  const ids=idsCripto();if(!ids.length||COT.buscando||(!forcar&&document.hidden))return;
+  COT.buscando=true;
+  try{
+    const r=await api('GET','cripto/cotacoes?ids='+encodeURIComponent(ids.join(',')));
+    if(!r.ok){COT.erro='Não consegui buscar as cotações agora; mostrando o último preço conhecido.';return}
+    const novos=r.json.cotacoes||{};let mudou=false;
+    for(const [id,c] of Object.entries(novos)){const a=COT.precos[id];if(!a||a.brl!==c.brl||a.em!==c.em){COT.precos[id]=c;mudou=true}}
+    COT.erro=r.json.erro||'';COT.lido=Date.now();
+    try{localStorage.setItem(COT_KEY,JSON.stringify(COT.precos))}catch(e){}
+    if(mudou){if(ocupado())precisaRenderCot=true;else render()}
+  }finally{COT.buscando=false}
+}
+let precisaRenderCot=false;
+setInterval(()=>{if(precisaRenderCot&&!ocupado()){precisaRenderCot=false;render()}atualizarCotacoes()},60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-COT.lido>60000)atualizarCotacoes()});
+const qtdBR=q=>(+q||0).toLocaleString('pt-BR',{maximumFractionDigits:10});
+const precoBR=v=>(+v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL',minimumFractionDigits:2,maximumFractionDigits:v<1?8:2});
+const horaCot=c=>c&&c.em?new Date(c.em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
+const simboloDe=inv=>inv.cripto?(inv.cripto.simbolo||(MOEDAS.find(m=>m[0]===inv.cripto.id)||[])[1]||inv.cripto.id.toUpperCase()):'';
 const lerPct=s=>{const n=parseFloat(String(s??'').trim().replace('%','').replace(/\s/g,'').replace(',','.'));return isNaN(n)?0:n};
 const fmtPct=(v,d=2)=>(+v||0).toLocaleString('pt-BR',{maximumFractionDigits:d})+'%';
 const pctCampo=v=>v===''||v==null?'':String(+(+v).toFixed(6)).replace('.',',');
@@ -1331,15 +1364,17 @@ function gerarInvest(){
   for(const inv of S.inv||[]){const d=HI.sincronizar(S,inv,ctxInv());if(d.length){datas.push(...d);mudou=true}if(HI.atualizarStatus(S,inv)){mudou=true;datas.push(...HI.sincronizar(S,inv,ctxInv()))}}
   if(mudou&&tudoSalvo){salvar('inv');salvarTx(...datas)}
 }
-const tiposDaAba=aba=>aba==='fin'?['financiamento']:aba==='cons'?['consorcio']:aba==='prev'?['previdencia']:Object.keys(HI.TIPOS).filter(k=>HI.grupo(k)==='inv');
-const abaDoTipo=tipo=>({fin:'fin',cons:'cons',prev:'prev',inv:'inv'})[HI.grupo(tipo)];
+const tiposDaAba=aba=>aba==='fin'?['financiamento']:aba==='cons'?['consorcio']:aba==='prev'?['previdencia']:aba==='cripto'?['cripto']:Object.keys(HI.TIPOS).filter(k=>HI.grupo(k)==='inv'&&k!=='cripto');
+const abaDoTipo=tipo=>tipo==='cripto'?'cripto':({fin:'fin',cons:'cons',prev:'prev',inv:'inv'})[HI.grupo(tipo)];
 function pillInv(inv){const s=HI.statusDe(inv,hoje());return `<span class="pill ${s==='cancelado'||s==='vencido'?'bad':s==='quitado'||s==='resgatado'?'ok':s==='contemplado'?'warn':''}">${HI.STATUS[s]||s}</span>`}
 function numerosInv(inv){
   const g=HI.grupo(inv.tipo),h=hoje(),idx=idxInv();
   if(g==='fin'||g==='cons'){const cr=HI.cronograma(inv),p=HI.pagas(S,inv),prox=inv.status==='cancelado'?null:cr.linhas[p];
     return {g,cr,pagas:p,total:cr.linhas.length,devedor:HI.saldoDevedor(S,inv),prox,proxData:prox?HI.dataParcela(cr,prox.n):''}}
-  const atual=HI.valorAtual(S,inv,h,idx),investido=HI.investido(S,inv),resultado=HI.resultado(S,inv,h,idx);
-  return {g,atual,investido,resultado,pct:investido?resultado/investido*100:0};
+  const atual=HI.valorAtual(S,inv,h,idx),investido=HI.investido(S,inv);
+  // Cripto sem o valor pago informado: não dá para saber o ganho, então não mostra (em vez de mostrar tudo como lucro).
+  const resultado=inv.cripto&&!investido&&!HI.resgatado(inv)?null:HI.resultado(S,inv,h,idx);
+  return {g,atual,investido,resultado,pct:investido&&resultado!=null?resultado/investido*100:0};
 }
 // Valores curtos para frases ("R$ 97,5 mil"); a tabela e a legenda mostram o valor exato.
 const brlCurto=v=>Math.abs(v)<10000000?brl(v):new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL',notation:'compact',maximumFractionDigits:1}).format(v/100);
@@ -1353,8 +1388,10 @@ function linhaInv(inv){
   if(g==='fin'||g==='cons'){
     valor=`<b class="${n.devedor?'neg':''}">${brl(n.devedor)}</b><small>${g==='cons'&&!inv.cons.contemplacao?'falta pagar':'saldo devedor'}</small>`;
     baixo=regua(n.pagas,n.total,g)+`<span class="pat-rodape">${pillInv(inv)}<span>${n.pagas} de ${n.total} pagas</span><span>${n.prox?`próxima: ${brl(n.prox.parcela)} em ${fmtData(n.proxData)}`:'nenhuma parcela a pagar'}</span>${g==='cons'?`<span>carta de ${brl(inv.cons.carta)}</span>`:''}</span>`}
-  else{valor=`<b>${brl(n.atual)}</b><small class="${n.resultado<0?'neg':'pos'}">${n.resultado>=0?'+':'−'} ${brl(Math.abs(n.resultado))}${n.investido?` (${n.resultado>=0?'+':''}${fmtPct(n.pct)})`:''}</small>`;
-    baixo=`<span class="pat-rodape">${pillInv(inv)}<span>aplicado ${brl(n.investido)}</span>${inv.apl&&inv.apl.vencimento?`<span>vence em ${fmtData(inv.apl.vencimento)}</span>`:''}</span>`}
+  else{valor=`<b>${brl(n.atual)}</b>${n.resultado==null?'<small>informe quanto pagou para ver o ganho</small>':`<small class="${n.resultado<0?'neg':'pos'}">${n.resultado>=0?'+':'−'} ${brl(Math.abs(n.resultado))}${n.investido?` (${n.resultado>=0?'+':''}${fmtPct(n.pct)})`:''}</small>`}`;
+    const cot=HI.precoCripto(inv,idxInv());
+    baixo=inv.cripto?`<span class="pat-rodape">${pillInv(inv)}<span>${qtdBR(HI.qtdCripto(inv))} ${esc(simboloDe(inv))}</span>${cot?`<span>${precoBR(cot.brl)} cada</span>${cot.var24h!=null?`<span class="${cot.var24h<0?'neg':'pos'}">${cot.var24h>=0?'+':''}${fmtPct(cot.var24h)} em 24 h</span>`:''}`:'<span>sem cotação ainda</span>'}${n.investido?`<span>pago ${brl(n.investido)}</span>`:''}</span>`
+      :`<span class="pat-rodape">${pillInv(inv)}<span>aplicado ${brl(n.investido)}</span>${inv.apl&&inv.apl.vencimento?`<span>vence em ${fmtData(inv.apl.vencimento)}</span>`:''}</span>`}
   return `<li><button type="button" class="pat-item" data-a="invVer" data-id="${id}"><span class="pat-nome"><b>${esc(inv.nome)}</b><small>${esc([g==='inv'||g==='prev'?HI.TIPOS[inv.tipo]+(inv.prev&&inv.prev.plano?' '+inv.prev.plano:''):'',origemInv(inv)].filter(Boolean).join(', '))}</small></span><span class="pat-valor">${valor}</span>${baixo}</button></li>`;
 }
 V.patrimonio=()=>{
@@ -1372,7 +1409,8 @@ function listaInv(aba){
   const vazioTxt={fin:'Cadastre financiamentos de imóvel, carro ou empréstimos. O Hibraw monta a tabela SAC ou PRICE, lança as parcelas na conta, mostra na agenda e avisa antes do vencimento.',
     cons:'Cadastre seus consórcios. As parcelas entram na agenda e nos gastos do mês, e você registra lances e a contemplação.',
     prev:'Cadastre seus planos PGBL ou VGBL para acompanhar saldo, aportes, taxas e o imposto estimado no resgate.',
-    inv:'Cadastre CDB, LCI, LCA, Tesouro Direto, fundos, ações, FIIs, poupança ou cripto. O aporte sai da conta e o resgate volta, com o IR estimado.'}[aba];
+    inv:'Cadastre CDB, LCI, LCA, Tesouro Direto, fundos, ações, FIIs ou poupança. O aporte sai da conta e o resgate volta, com o IR estimado.',
+    cripto:'Cadastre suas criptomoedas (Bitcoin, Ethereum, Solana e outras) com a quantidade que você tem. O valor em reais se atualiza sozinho pelo preço de mercado.'}[aba];
   const parcMes=S.tx.filter(t=>t.invTipo==='parcela'&&t.data.startsWith(mes)&&todos.some(x=>x.id===t.inv)).reduce((a,t)=>a+t.valor,0);
   const ativos=todos.filter(x=>['ativo','contemplado'].includes(x.status||'ativo')).length;
   const aportesMes=parcMes+S.tx.filter(t=>t.invTipo==='aporte'&&t.data.startsWith(mes)&&todos.some(x=>x.id===t.inv)).reduce((a,t)=>a+t.valor,0);
@@ -1380,7 +1418,7 @@ function listaInv(aba){
   // Os totais da aba viram uma frase; os detalhes ficam em cada linha do livro.
   const frase=aba==='fin'||aba==='cons'
     ?`${aba==='fin'?'Você deve':'Faltam pagar'} <b class="deve">${brlCurto(soma('devedor'))}</b> em ${qtd(ativos,aba==='fin'?'financiamento ativo':'consórcio ativo',aba==='fin'?'financiamentos ativos':'consórcios ativos')}.`
-    :`Você tem <b class="tem">${brlCurto(soma('atual'))}</b> ${aba==='prev'?'em previdência':'investidos'}${soma('investido')?`, <span class="${res<0?'deve':'tem'}">${res>=0?'+':'−'}${brlCurto(Math.abs(res))}</span> sobre o que aplicou`:''}.`;
+    :`Você tem <b class="tem">${brlCurto(soma('atual'))}</b> ${aba==='prev'?'em previdência':aba==='cripto'?'em cripto':'investidos'}${soma('investido')?`, <span class="${res<0?'deve':'tem'}">${res>=0?'+':'−'}${brlCurto(Math.abs(res))}</span> sobre o que aplicou`:''}.`;
   const mesTxt=aba==='fin'||aba==='cons'?(parcMes?`Neste mês saem <b>${brl(parcMes)}</b> em parcelas.`:''):(aportesMes?`Neste mês você aporta <b>${brl(aportesMes)}</b>.`:'');
   const sts=[...new Set(todos.map(x=>HI.statusDe(x,h)))],nv=NOVO_DA_ABA[aba][0];
   const barra=`<div class="pat-barra-ferr"><input type="search" id="inv-busca" placeholder="Buscar por nome ou instituição" value="${esc(U.invBusca||'')}" aria-label="Buscar por nome ou instituição">
@@ -1388,6 +1426,8 @@ function listaInv(aba){
     ${aba==='inv'?'<button class="btn sm ghost" data-a="invImportar">Importar CSV</button>':''}<button class="btn sm ghost" data-a="invExportar" data-v="${aba}">Exportar CSV</button></div>`;
   if(!todos.length)return `<section class="card"><p class="empty">${vazioTxt}</p><div class="tools"><button class="btn pri" data-a="invNovo" data-v="${nv}">${NOVO_DA_ABA[aba][1]}</button>${aba==='inv'?'<button class="btn" data-a="invImportar">Importar CSV</button>':''}${(S.inv||[]).length?'':'<button class="btn" data-a="invExemplos">Ver com dados de exemplo</button>'}</div></section>`;
   return `<section class="card pat-balanco"><p class="pat-frase">${frase}</p>${mesTxt?`<p class="pat-mes">${mesTxt}</p>`:''}
+    ${aba==='cripto'?`<p class="pat-mes">Preço de mercado em reais, atualizado sozinho a cada minuto${(()=>{const c=todos.map(x=>x.cripto&&COT.precos[x.cripto.id]).filter(Boolean).sort((a,b)=>b.em.localeCompare(a.em))[0];return c?` (última cotação: ${horaCot(c)})`:''})()}.${COT.erro?` <span class="neg">${esc(COT.erro)}</span>`:''}</p>
+      <details><summary>De onde vem o preço</summary><p>Do CoinGecko, que junta os preços das principais corretoras. O valor de cada moeda é a quantidade que você tem vezes o preço de agora. "Pago" é o que você informou ter gastado na compra (e nos aportes), para mostrar o ganho ou a perda.</p></details>`:''}
     ${aba==='inv'||aba==='prev'?`<details><summary>De onde vem o valor atual</summary><p>Da última atualização de valor que você informar. Sem ela, da estimativa pela taxa contratada (renda fixa, usando o CDI e o IPCA do Resumo) ou do valor aplicado.</p></details>`:''}</section>
   <section class="card">${barra}${l.length?`<ul class="pat-livro">${l.map(linhaInv).join('')}</ul>`:'<p class="empty">Nada encontrado com essa busca ou situação.</p>'}</section>`;
 }
@@ -1414,7 +1454,7 @@ function resumoInv(){
   ${l.length?'':`<section class="card"><p class="empty">Nada cadastrado ainda. Comece por um financiamento, consórcio, previdência ou investimento, ou veja como fica com dados de exemplo.</p><div class="tools"><button class="btn pri" data-a="invNovo" data-v="">Cadastrar</button><button class="btn" data-a="invExemplos">Ver com dados de exemplo</button></div></section>`}
   ${porTipo.length?`<section class="card"><h2>Onde está o dinheiro investido</h2><div class="des-cats">${porTipo.map(([k,v],i)=>`<div class="des-cat pat-aloc"><span>${esc(HI.TIPOS[k]||k)} <small>${Math.round(v/tot*100)}%</small></span><b>${brl(v)}</b><i style="--p:${(v/tot*100).toFixed(1)}%;--cc:var(--pa${(i%5)+1})"></i></div>`).join('')}</div></section>`:''}
   ${comRes.length?`<section class="card"><h2>Ganhos e perdas</h2><div class="tab-wrap"><table class="tab-fat"><thead><tr><th>Item</th><th class="num">Aplicado</th><th class="num">Resgatado</th><th class="num">Valor atual</th><th class="num">Resultado</th></tr></thead><tbody>
-    ${comRes.map(x=>{const n=numerosInv(x);return `<tr><td><button class="btn sm ghost" data-a="invVer" data-id="${esc(x.id)}">${esc(x.nome)}</button></td><td class="num">${brl(n.investido)}</td><td class="num">${brl(HI.resgatado(x))}</td><td class="num">${brl(n.atual)}</td><td class="num ${n.resultado<0?'neg':'pos'}">${n.resultado>=0?'+':'−'} ${brl(Math.abs(n.resultado))}${n.investido?` (${fmtPct(n.pct,1)})`:''}</td></tr>`}).join('')}</tbody></table></div></section>`:''}
+    ${comRes.map(x=>{const n=numerosInv(x);return `<tr><td><button class="btn sm ghost" data-a="invVer" data-id="${esc(x.id)}">${esc(x.nome)}</button></td><td class="num">${brl(n.investido)}</td><td class="num">${brl(HI.resgatado(x))}</td><td class="num">${brl(n.atual)}</td>${n.resultado==null?'<td class="num">—</td>':`<td class="num ${n.resultado<0?'neg':'pos'}">${n.resultado>=0?'+':'−'} ${brl(Math.abs(n.resultado))}${n.investido?` (${fmtPct(n.pct,1)})`:''}</td>`}</tr>`}).join('')}</tbody></table></div></section>`:''}
   ${deve.length?`<section class="card"><h2>Dívidas</h2><div class="tab-wrap"><table class="tab-fat"><thead><tr><th>Item</th><th class="num">Saldo devedor</th><th class="num">Parcelas que faltam</th><th>Próxima</th></tr></thead><tbody>
     ${deve.map(x=>{const n=numerosInv(x);return `<tr><td><button class="btn sm ghost" data-a="invVer" data-id="${esc(x.id)}">${esc(x.nome)}</button></td><td class="num neg">${brl(n.devedor)}</td><td class="num">${n.total-n.pagas}</td><td>${n.prox?`${brl(n.prox.parcela)} em ${fmtData(n.proxData)}`:'—'}</td></tr>`}).join('')}</tbody></table></div></section>`:''}
   <section class="card"><h2>Índices para as estimativas</h2><p class="muted" style="margin:0">O Hibraw não busca índices na internet. Informe o CDI e o IPCA anuais atuais (por exemplo, do site do Banco Central) para estimar renda fixa pós-fixada e comparar rendimentos.</p>
@@ -1465,20 +1505,23 @@ function detalheInv(inv){
     const ap=inv.apl||{},pv=inv.prev||{},sim=n.atual>0?HI.simularResgate(S,inv,n.atual,h,idx):null,regra=sim&&sim.regra;
     const cmp=idx.cdiAa&&n.investido>0?HC.comparar({valorInicial:n.investido,valorAtual:n.atual+HI.resgatado(inv),inicio:inv.inicio,data:h,cdiAa:idx.cdiAa,ipcaAa:idx.ipcaAa}):null;
     const idxTxt={pre:'Prefixado',pos:'Pós-fixado (% do CDI)',ipca:'IPCA +'}[ap.indexador]||'';
-    kv=[['Valor atual',brl(n.atual),'pos'],['Aplicado',brl(n.investido)],['Resgatado',brl(HI.resgatado(inv))],['Resultado',`${n.resultado>=0?'+':'−'} ${brl(Math.abs(n.resultado))}${n.investido?` (${fmtPct(n.pct,2)})`:''}`,n.resultado<0?'neg':'pos'],
+    kv=[['Valor atual',brl(n.atual),'pos'],[inv.cripto?'Pago':'Aplicado',brl(n.investido)],[inv.cripto?'Vendido':'Resgatado',brl(HI.resgatado(inv))],
+      n.resultado==null?['Resultado','informe quanto pagou (em Editar)']:['Resultado',`${n.resultado>=0?'+':'−'} ${brl(Math.abs(n.resultado))}${n.investido?` (${fmtPct(n.pct,2)})`:''}`,n.resultado<0?'neg':'pos'],
       g==='prev'?['Plano',`${pv.plano} · tabela ${pv.regime}`]:idxTxt?['Rentabilidade',`${idxTxt} ${ap.indexador==='pos'?fmtPct(ap.taxa)+' do CDI':fmtPct(ap.taxa)+' ao ano'}`]:null,
       g==='prev'?['Taxa de administração',fmtPct(pv.taxaAdm||0)+' ao ano'+(pv.taxaPerf?` · performance ${fmtPct(pv.taxaPerf)}`:'')]:null,
       g==='prev'&&pv.aporteMensal?['Aporte mensal',`${brl(pv.aporteMensal)} (lançado na conta todo mês)`]:null,
-      ap.vencimento?['Vencimento',fmtData(ap.vencimento)]:null,ap.liquidez?['Liquidez',{diaria:'Diária',vencimento:'No vencimento',d30:'D+30',outra:'Outra'}[ap.liquidez]||ap.liquidez]:null,
-      sim?['IR se resgatar tudo hoje',`${brl(sim.ir)}${regra==='manual'?' (informe no resgate)':regra==='isencoes'?' (isento)':''}`]:null,
+      ...(inv.cripto?(()=>{const c=HI.precoCripto(inv,idx);return [['Quantidade',`${qtdBR(HI.qtdCripto(inv))} ${esc(simboloDe(inv))}`],
+        ['Preço agora',c?`${precoBR(c.brl)} por ${esc(simboloDe(inv))}`:'ainda sem cotação'],c&&c.var24h!=null?['Variação em 24 horas',`${c.var24h>=0?'+':''}${fmtPct(c.var24h)}`,c.var24h<0?'neg':'pos']:null,c?['Cotação de',horaCot(c)+' (CoinGecko)']:null]})():[]),
+      ap.vencimento?['Vencimento',fmtData(ap.vencimento)]:null,!inv.cripto&&ap.liquidez?['Liquidez',{diaria:'Diária',vencimento:'No vencimento',d30:'D+30',outra:'Outra'}[ap.liquidez]||ap.liquidez]:null,
+      sim&&!inv.cripto?['IR se resgatar tudo hoje',`${brl(sim.ir)}${regra==='manual'?' (informe no resgate)':regra==='isencoes'?' (isento)':''}`]:null,
       cmp?['Comparado ao CDI',[`${fmtPct(cmp.aa)} ao ano`,cmp.pctCdi!=null?fmtPct(cmp.pctCdi,0)+' do CDI':'',cmp.acimaIpca!=null?`${fmtPct(cmp.acimaIpca)} acima do IPCA`:''].filter(Boolean).join(' · ')]:null];
-    acoes=fechado?'':`<button class="btn pri" data-a="invAporte" data-id="${id}">Aportar</button><button class="btn" data-a="invValor" data-id="${id}">Atualizar valor</button><button class="btn" data-a="invResgatar" data-id="${id}"${n.atual>0?'':' disabled'}>Resgatar</button>`;
+    acoes=fechado?'':`<button class="btn pri" data-a="invAporte" data-id="${id}">${inv.cripto?'Comprei mais':'Aportar'}</button>${inv.cripto?'':`<button class="btn" data-a="invValor" data-id="${id}">Atualizar valor</button>`}<button class="btn" data-a="invResgatar" data-id="${id}"${n.atual>0?'':' disabled'}>${inv.cripto?'Vendi':'Resgatar'}</button>`;
     const vs=(inv.valores||[]).slice().sort((a,b)=>b.data.localeCompare(a.data)),rs=(inv.resgates||[]).slice().sort((a,b)=>b.data.localeCompare(a.data));
     const anoAportes=g==='prev'&&pv.plano==='PGBL'?HI.vinculados(S,inv.id).filter(t=>t.pago&&t.transf&&t.tipo==='desp'&&t.data.startsWith(h.slice(0,4))).reduce((a,t)=>a+t.valor,0):0;
     extra=(g==='prev'&&pv.plano==='PGBL'?`<section class="card"><h2>PGBL no Imposto de Renda</h2><p>Aportes neste ano: <b>${brl(anoAportes)}</b>. No PGBL, os aportes podem ser deduzidos até ${HC.REGRAS.deducaoPGBL.limitePct}% da renda bruta tributável, só na declaração completa; em troca, o resgate é tributado sobre o valor todo.${avisoRegra('deducaoPGBL')}</p><p class="muted">Use a calculadora de previdência (aba Calculadoras) para ver quanto ainda dá para deduzir.</p></section>`:'')+
       (regra&&regra!=='manual'?`<p class="muted">Imposto no resgate: ${regra==='irRendaFixa'?'tabela regressiva de renda fixa pelo tempo de cada aporte (22,5% até 180 dias; 20% até 360; 17,5% até 720; 15% depois)':regra==='irPrevRegressivo'?'tabela regressiva da previdência pelo tempo de cada aporte (35% até 2 anos, caindo 5 pontos a cada 2 anos, até 10% acima de 10 anos)':regra==='irPrevProgressivo'?'15% retidos na fonte; o valor final é acertado na declaração anual pela tabela progressiva':'isento para pessoa física'}.${avisoRegra(regra)}${g==='prev'&&inv.valorInicial?' O saldo informado no cadastro conta como um aporte feito na data de início do plano.':''}</p>`:'')+
-      `<div class="grid2"><section class="card"><h2>Atualizações de valor</h2>${lista(vs.map(v=>`<li class="row"><div class="when">${fmtDia(v.data)}</div><div class="what"><b>${brl(v.valor)}</b><span>${fmtData(v.data)}</span></div><div class="acts"><button class="btn sm ghost danger" data-a="invValorDel" data-id="${id}" data-e="${esc(v.id)}" data-duplo="1">Excluir</button></div></li>`),'Nenhuma ainda. Use "Atualizar valor" com o saldo do extrato.')}</section>
-      <section class="card"><h2>Resgates</h2>${lista(rs.map(r=>`<li class="row"><div class="when">${fmtDia(r.data)}</div><div class="what"><b>${brl(r.bruto)} bruto</b><span>IR ${brl(r.ir)} · líquido ${brl(r.bruto-r.ir)} · rendimento ${brl(r.ganho)}</span></div><div class="acts"><button class="btn sm ghost danger" data-a="invResgateDel" data-id="${id}" data-e="${esc(r.id)}" data-duplo="1">Desfazer</button></div></li>`),'Nenhum resgate.')}</section></div>`;
+      `<div class="grid2">${inv.cripto?'':`<section class="card"><h2>Atualizações de valor</h2>${lista(vs.map(v=>`<li class="row"><div class="when">${fmtDia(v.data)}</div><div class="what"><b>${brl(v.valor)}</b><span>${fmtData(v.data)}</span></div><div class="acts"><button class="btn sm ghost danger" data-a="invValorDel" data-id="${id}" data-e="${esc(v.id)}" data-duplo="1">Excluir</button></div></li>`),'Nenhuma ainda. Use "Atualizar valor" com o saldo do extrato.')}</section>`}
+      <section class="card"><h2>${inv.cripto?'Vendas':'Resgates'}</h2>${lista(rs.map(r=>`<li class="row"><div class="when">${fmtDia(r.data)}</div><div class="what"><b>${brl(r.bruto)} bruto${r.qtd?` (${qtdBR(r.qtd)} ${esc(simboloDe(inv))})`:''}</b><span>IR ${brl(r.ir)} · líquido ${brl(r.bruto-r.ir)} · rendimento ${brl(r.ganho)}</span></div><div class="acts"><button class="btn sm ghost danger" data-a="invResgateDel" data-id="${id}" data-e="${esc(r.id)}" data-duplo="1">Desfazer</button></div></li>`),inv.cripto?'Nenhuma venda.':'Nenhum resgate.')}</section></div>`;
   }
   const conta=S.contas.find(c=>c.id===inv.contaId),parc=g==='fin'||g==='cons';
   // O número principal sai da grade e vai para o topo, com a régua de parcelas logo abaixo.
@@ -1551,9 +1594,10 @@ function valoresInv(inv){
   if(inv.cons)Object.assign(v,inv.cons,{taxaAdm:pctCampo(inv.cons.taxaAdm),fundoReserva:pctCampo(inv.cons.fundoReserva)});
   if(inv.prev)Object.assign(v,inv.prev,{taxaAdm:pctCampo(inv.prev.taxaAdm),taxaPerf:pctCampo(inv.prev.taxaPerf),primeiraAporte:inv.prev.primeira});
   if(inv.apl)Object.assign(v,inv.apl,{taxa:pctCampo(inv.apl.taxa)});
+  if(inv.tipo==='cripto'){const k=inv.cripto||{},pop=MOEDAS.some(m=>m[0]===k.id);Object.assign(v,{moeda:k.id?(pop?k.id:'outra'):'bitcoin',outraMoeda:pop?'':(k.nomeMoeda||k.id||''),qtd:k.qtd!=null?String(HI.arredQtd(k.qtd)).replace('.',','):''})}
   return v;
 }
-function camposInv(g,editando){
+function camposInv(g,editando,tipo){
   const contas=op(S.contas,'Nenhuma: não lançar nas contas');
   const ini=[{k:'nome',l:'Nome',req:true},{k:'instituicao',l:g==='cons'?'Administradora':g==='prev'?'Seguradora ou banco':g==='fin'?'Banco ou financeira':'Instituição ou corretora'}];
   const fim=[{k:'contaId',l:g==='fin'||g==='cons'?'Conta de onde saem as parcelas':'Conta ligada (de onde sai e para onde volta o dinheiro)',t:'select',o:contas}]
@@ -1570,7 +1614,15 @@ function camposInv(g,editando){
   if(g==='prev')return ini.concat([{k:'plano',l:'Plano',t:'select',o:[{v:'PGBL',t:'PGBL: deduz no IR, imposto sobre o valor todo'},{v:'VGBL',t:'VGBL: imposto só sobre o rendimento'}]},{k:'regime',l:'Tabela de IR',t:'select',o:[{v:'regressivo',t:'Regressiva (35% a 10% pelo tempo)'},{v:'progressivo',t:'Progressiva (15% retidos, ajuste na declaração)'}]},
     {k:'inicio',l:'Início do plano',t:'date',req:true},{k:'valorInicial',l:'Saldo já acumulado (R$)',t:'money',req:false,dica:'Conta como aporte na data de início'},{k:'taxaAdm',l:'Taxa de administração (% ao ano)',t:'pct'},{k:'taxaPerf',l:'Taxa de performance (%)',t:'pct'},
     {k:'aporteMensal',l:'Aporte mensal programado (R$)',t:'money',req:false},{k:'primeiraAporte',l:'Data do próximo aporte mensal',t:'date'},{k:'fim',l:'Aportar até (opcional)',t:'date'}],fim);
-  return [{k:'tipo',l:'Tipo',t:'select',o:Object.keys(HI.TIPOS).filter(k=>HI.grupo(k)==='inv').map(k=>({v:k,t:HI.TIPOS[k]}))}].concat(ini,[{k:'inicio',l:'Data da aplicação',t:'date',req:true},{k:'valorInicial',l:'Valor aplicado (R$)',t:'money',req:!editando},
+  if(tipo==='cripto')return [{k:'moeda',l:'Moeda',t:'select',o:MOEDAS.map(([v,s,n])=>({v,t:`${n} (${s})`})).concat([{v:'outra',t:'Outra moeda…'}])},
+    {k:'outraMoeda',l:'Outra moeda: nome ou símbolo',dica:'Só se escolheu "Outra moeda". Ex.: Render, ARB, Bonk'},
+    {k:'qtd',l:'Quantidade que você tem',t:'pct',req:true,dica:'Ex.: 0,0523 (use vírgula para as casas decimais)'},
+    {k:'nome',l:'Nome (opcional)',dica:'Vazio: o nome da moeda'},{k:'instituicao',l:'Corretora ou carteira',dica:'Ex.: Binance, Mercado Bitcoin, carteira própria'},
+    {k:'inicio',l:'Data da compra',t:'date',req:true},{k:'valorInicial',l:'Quanto você pagou no total (R$)',t:'money',req:false,dica:'Opcional. Serve para mostrar quanto você ganhou ou perdeu'},
+    ...(editando?[]:[{k:'debitar',l:'Tirar este valor da conta ligada agora',t:'check'}]),
+    {k:'contaId',l:'Conta ligada (de onde sai e para onde volta o dinheiro)',t:'select',o:contas}]
+    .concat(editando?[{k:'status',l:'Situação',t:'select',o:STATUS_DO_GRUPO.inv.map(s=>({v:s,t:HI.STATUS[s]}))}]:[]).concat([{k:'notas',l:'Observações',t:'area'}]);
+  return [{k:'tipo',l:'Tipo',t:'select',o:Object.keys(HI.TIPOS).filter(k=>HI.grupo(k)==='inv'&&k!=='cripto').map(k=>({v:k,t:HI.TIPOS[k]}))}].concat(ini,[{k:'inicio',l:'Data da aplicação',t:'date',req:true},{k:'valorInicial',l:'Valor aplicado (R$)',t:'money',req:!editando},
     ...(editando?[]:[{k:'debitar',l:'Tirar este valor da conta ligada agora (lança o aporte)',t:'check'}]),
     {k:'indexador',l:'Rentabilidade',t:'select',o:[{v:'',t:'Variável (ações, FII, cripto) ou não sei'},{v:'pre',t:'Prefixada (% ao ano)'},{v:'pos',t:'Pós-fixada (% do CDI)'},{v:'ipca',t:'IPCA + taxa ao ano'}]},{k:'taxa',l:'Taxa (%)',t:'pct',dica:'Ex.: 110 para 110% do CDI; 6,2 para IPCA + 6,2%'},
     {k:'vencimento',l:'Vencimento',t:'date'},{k:'liquidez',l:'Liquidez',t:'select',o:[{v:'diaria',t:'Diária'},{v:'vencimento',t:'Só no vencimento'},{v:'d30',t:'D+30'},{v:'outra',t:'Outra'}]}],fim);
@@ -1588,17 +1640,30 @@ function montarInv(g,tipo,o,base){
     else{const l=HC.tabelaFinanciamento(x.fin),cr={primeira:x.fin.primeira||x.inicio};x.fin.iof=x.fin.primeira&&x.inicio?HC.iofCredito(x.fin.principal,l,x.inicio,l.map(r=>HI.dataParcela(cr,r.n))):0}}
   if(g==='cons')x.cons={lances:[],contemplacao:null,credito:'aguardando',...(x.cons||{}),carta:o.carta,taxaAdm:lerPct(o.taxaAdm),fundoReserva:lerPct(o.fundoReserva),seguroMensal:o.seguroMensal||0,n:int(o.n),primeira:o.primeira,pagasAntes:int(o.pagasAntes),parcelaManual:o.parcelaManual||0,grupo:(o.grupo||'').slice(0,40),cota:(o.cota||'').slice(0,40)};
   if(g==='prev'){x.prev={...(x.prev||{}),plano:o.plano,regime:o.regime,taxaAdm:lerPct(o.taxaAdm),taxaPerf:lerPct(o.taxaPerf),aporteMensal:o.aporteMensal||0,primeira:o.primeiraAporte||''};x.valorInicial=o.valorInicial||0}
+  if(tipo==='cripto'){
+    const m=MOEDAS.find(z=>z[0]===o.moeda),achada=o.moeda==='outra'?o.achada:null,k=x.cripto||{};
+    x.tipo='cripto';x.cripto={...k,id:m?m[0]:achada?achada.id:k.id||'',simbolo:m?m[1]:achada?achada.simbolo:k.simbolo||'',nomeMoeda:m?m[2]:achada?achada.nome:k.nomeMoeda||'',qtd:HI.arredQtd(lerPct(o.qtd))};
+    if(!x.nome)x.nome=x.cripto.nomeMoeda||x.cripto.simbolo||'Cripto';
+    x.apl={indexador:'',taxa:0,vencimento:'',liquidez:'diaria'};x.anexos=base&&base.anexos||[];
+    if(o.valorInicial!=null)x.valorInicial=o.debitar?0:(o.valorInicial||0);
+    return x;
+  }
   if(g==='inv'){x.tipo=o.tipo||x.tipo;x.apl={...(x.apl||{}),indexador:o.indexador||'',taxa:lerPct(o.taxa),vencimento:o.vencimento||'',liquidez:o.liquidez||''};if(o.valorInicial!=null)x.valorInicial=o.debitar?0:(o.valorInicial||0)}
   return x;
 }
 function formInv(tipo,inv){
   const g=HI.grupo(tipo),editando=!!inv,nomes={fin:'financiamento',cons:'consórcio',prev:'previdência',inv:'investimento'};
   const pad={nome:'',inicio:hoje(),contaId:(S.contas.find(c=>!ehCartao(c))||{}).id||'',lembrete:'',sistema:'PRICE',unidade:'am',primeira:addMeses(hoje(),1),plano:'VGBL',regime:'regressivo',indexador:'pos',liquidez:'diaria',tipo,primeiraAporte:addMeses(hoje(),1),debitar:true};
-  abrirForm({titulo:(editando?'Editar ':g==='prev'?'Nova ':'Novo ')+nomes[g],valores:editando?valoresInv(inv):pad,campos:camposInv(g,editando),
+  abrirForm({titulo:tipo==='cripto'?(editando?'Editar cripto':'Nova cripto'):(editando?'Editar ':g==='prev'?'Nova ':'Novo ')+nomes[g],valores:editando?valoresInv(inv):{...pad,moeda:'bitcoin',debitar:tipo!=='cripto'},campos:camposInv(g,editando,tipo),
     salvar(o){
+      if(tipo==='cripto'){
+        if(!(lerPct(o.qtd)>0)&&!editando)return 'Informe a quantidade de moedas que você tem.';
+        if(o.moeda==='outra'){const r=acharOutraMoeda(o.outraMoeda,inv);if(typeof r==='string')return r;o.achada=r}
+      }
       if(g==='prev'&&o.aporteMensal>0&&!o.primeiraAporte)return 'Informe a data do próximo aporte mensal.';
       if(g==='inv'&&o.debitar&&!o.contaId)return 'Escolha a conta de onde sai o dinheiro, ou desmarque "Tirar este valor da conta".';
       const x=montarInv(g,editando?inv.tipo:tipo,o,inv),erro=HI.validar(x);if(erro)return erro;
+      if(x.cripto)setTimeout(()=>atualizarCotacoes(true),0);
       if(editando){Object.assign(inv,x);mudarInv(inv,'editou','')}
       else{(S.inv||(S.inv=[])).push(x);mudarInv(x,'criou',HI.TIPOS[x.tipo],()=>{if(g==='inv'&&o.debitar&&o.valorInicial>0)HI.aporte(S,x,{valor:o.valorInicial,data:x.inicio,contaId:x.contaId})});
         U.invVer=x.id;U.invAba=abaDoTipo(x.tipo)}
@@ -1631,9 +1696,35 @@ function formContemplar(inv){
     salvar(o){if(o.creditar&&!o.contaId)return 'Escolha a conta que recebe o crédito.';mudarInv(inv,'contemplou',o.tipo==='lance'?'por lance':'por sorteio',()=>{HI.contemplar(S,inv,o)})}});
 }
 function formAporteInv(inv){
+  if(inv.cripto){
+    formMovInv(inv,{titulo:'Comprei mais '+simboloDe(inv),botao:'Salvar',nota:'A quantidade entra no que você tem. Se escolher uma conta, o valor sai dela como transferência (não conta como gasto).',
+      campos:[{k:'qtd',l:`Quantidade comprada (${simboloDe(inv)})`,t:'pct',req:true},{k:'valor',l:'Quanto pagou (R$)',t:'money'},{k:'data',l:'Data',t:'date',req:true},{k:'contaId',l:'Sai de qual conta',t:'select',o:contasOp()}],
+      salvar(o){const q=lerPct(o.qtd);if(!(q>0))return 'Informe a quantidade comprada.';
+        mudarInv(inv,'aporte',`${qtdBR(q)} ${simboloDe(inv)} por ${brl(o.valor)}`,()=>{HI.aporte(S,inv,{...o,qtd:q})})}});
+    return;
+  }
   formMovInv(inv,{titulo:'Aportar em '+inv.nome,botao:'Aportar',nota:'O valor sai da conta como transferência: não conta como gasto.',
     campos:[{k:'valor',l:'Valor (R$)',t:'money'},{k:'data',l:'Data',t:'date',req:true},{k:'contaId',l:'Sai de qual conta',t:'select',o:contasOp()}],
     salvar(o){if(!o.contaId)return 'Escolha a conta de onde sai o dinheiro.';mudarInv(inv,'aporte',brl(o.valor),()=>{HI.aporte(S,inv,o)})}});
+}
+// "Outra moeda": procura pelo nome ou símbolo no servidor. Enquanto procura, o formulário fica aberto com o aviso;
+// quando acha, mostra qual é e pede para clicar em Salvar de novo (assim você confere antes).
+const BUSCA_MOEDA={};
+function acharOutraMoeda(texto,inv){
+  const t=String(texto||'').trim();
+  if(!t)return inv&&inv.cripto&&inv.cripto.id&&!MOEDAS.some(m=>m[0]===inv.cripto.id)?{id:inv.cripto.id,simbolo:inv.cripto.simbolo,nome:inv.cripto.nomeMoeda}:'Escreva o nome ou o símbolo da moeda.';
+  if(inv&&inv.cripto&&[inv.cripto.nomeMoeda,inv.cripto.id,inv.cripto.simbolo].some(x=>x&&x.toLowerCase()===t.toLowerCase()))return {id:inv.cripto.id,simbolo:inv.cripto.simbolo,nome:inv.cripto.nomeMoeda};
+  const chave=t.toLowerCase(),b=BUSCA_MOEDA[chave];
+  if(b&&b.moeda&&b.confirmada)return b.moeda;
+  if(b&&b.moeda){b.confirmada=true;return `Encontrei: ${b.moeda.nome} (${b.moeda.simbolo}). Clique em Salvar de novo para confirmar.`}
+  if(b&&b.buscando)return 'Procurando a moeda…';
+  BUSCA_MOEDA[chave]={buscando:true};
+  api('GET','cripto/busca?q='+encodeURIComponent(t)).then(r=>{
+    const l=r.ok&&r.json.moedas||[],e=$('#f-err'),m=l.find(x=>x.simbolo.toLowerCase()===chave||x.nome.toLowerCase()===chave||x.id===chave)||l[0];
+    if(m){BUSCA_MOEDA[chave]={moeda:m,confirmada:true};if(e)e.textContent=`Encontrei: ${m.nome} (${m.simbolo}). Clique em Salvar para confirmar.`}
+    else{delete BUSCA_MOEDA[chave];if(e)e.textContent=r.ok&&!r.json.erro?`Não achei nenhuma moeda chamada "${t}". Confira o nome ou o símbolo.`:erroApi(r,r.json.erro||'Não consegui procurar agora. Tente de novo.')}
+  });
+  return 'Procurando a moeda…';
 }
 function formValorInv(inv){
   formMovInv(inv,{titulo:'Atualizar valor',botao:'Salvar',nota:'Informe o saldo do extrato da instituição. Aportes e resgates depois desta data entram por cima.',
@@ -1642,8 +1733,8 @@ function formValorInv(inv){
 }
 function formResgateInv(inv){
   const h=hoje(),atual=HI.valorAtual(S,inv,h,idxInv()),manual=HI.SEM_IR_AUTO.has(inv.tipo);let previa='';
-  formMovInv(inv,{titulo:'Resgatar de '+inv.nome,botao:'Ver o imposto',valores:{valor:atual},nota:`Valor atual: ${brl(atual)}. Antes de confirmar, o Hibraw mostra o IR estimado.`,
-    campos:[{k:'valor',l:'Valor bruto a resgatar (R$)',t:'money'},{k:'data',l:'Data',t:'date',req:true},{k:'contaId',l:'Volta para qual conta',t:'select',o:contasOp()}].concat(manual?[{k:'ir',l:'Imposto pago neste resgate (R$)',t:'money',req:false,dica:'Ações, FII e cripto: o Hibraw não calcula; informe se houver'}]:[]),
+  formMovInv(inv,{titulo:(inv.cripto?'Vender ':'Resgatar de ')+(inv.cripto?simboloDe(inv):inv.nome),botao:'Ver o imposto',valores:{valor:atual},nota:`Valor atual: ${brl(atual)}.${inv.cripto?` A quantidade de ${simboloDe(inv)} diminui na mesma proporção do valor vendido.`:''} Antes de confirmar, o Hibraw mostra o IR estimado.`,
+    campos:[{k:'valor',l:inv.cripto?'Valor da venda (R$)':'Valor bruto a resgatar (R$)',t:'money'},{k:'data',l:'Data',t:'date',req:true},{k:'contaId',l:'Volta para qual conta',t:'select',o:contasOp()}].concat(manual?[{k:'ir',l:'Imposto pago neste resgate (R$)',t:'money',req:false,dica:'Ações, FII e cripto: o Hibraw não calcula; informe se houver'}]:[]),
     salvar(o){
       if(!o.contaId)return 'Escolha a conta que recebe o dinheiro.';if(o.valor>atual)return `O valor atual é ${brl(atual)}.`;
       const chave=JSON.stringify(o);
@@ -2320,6 +2411,6 @@ window.addEventListener('hashchange',()=>{if(location.hash==='#usuarios')U.adm=n
   if(chaves.length){const s=vazio();for(const k of FATIAS)if(m[k]!==undefined)s[k]=m[k];s.cfg=Object.assign(vazio().cfg,s.cfg);s.tx=chaves.filter(k=>k.startsWith('tx-')).flatMap(k=>Array.isArray(m[k])?m[k]:[]);S=s;tudoSalvo=true}
   else S=Store.modo==='servidor'?vazio():exemplos();
   const voo=vooDaMarca();
-  gerarRecorrencias();gerarInvest();if(Store.modo==='servidor'&&chaves.length)ajustarFaturasAntigas();status();render();
+  gerarRecorrencias();gerarInvest();if(Store.modo==='servidor'&&chaves.length)ajustarFaturasAntigas();status();render();atualizarCotacoes(true);
   if(voo)voo();
 })();
