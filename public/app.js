@@ -998,7 +998,8 @@ function detalheCartao(c){
     ${itens.map(t=>{const cat=S.cats.find(x=>x.id===t.catId);return `<tr><td><span class="pill ${t.pago?'ok':''}">${t.pago?'Paga':'Na fatura'}</span></td><td>${fmtDia(t.data)}</td><td><b>${esc(t.desc)}</b></td><td><span class="tab-cat">${bolhaCat(cat)}${esc(cat?nomeCat(cat.id):'Sem categoria')}</span></td><td class="num neg">− ${brl(t.valor)}</td>
       <td class="num"><button class="btn sm ghost" data-a="editTx" data-id="${esc(t.id)}">Editar</button><button class="btn sm ghost danger" data-a="excluirTx" data-id="${esc(t.id)}" data-duplo="1">Excluir</button></td></tr>`}).join('')}
     </tbody></table></div>`:'<p class="empty">Nenhuma compra nesta fatura.</p>'}</section>
-  ${comprasParceladas(c)}`;
+  ${comprasParceladas(c)}
+  ${comprasExecutadas(c)}`;
 }
 /* Compras parceladas do cartão: cada compra com todas as parcelas (pagas e futuras) e a fatura de cada uma. */
 function comprasParceladas(c){
@@ -1013,6 +1014,65 @@ function comprasParceladas(c){
   return `<section class="card"><div class="head"><h2>Compras parceladas</h2><span class="sp"></span><span class="muted">${l.filter(x=>x.prox).length} em andamento</span></div><div class="tab-wrap"><table class="tab-fat"><thead><tr><th>Compra</th><th>Parcelas</th><th class="num">Valor</th><th class="num">Falta pagar</th><th>Próxima fatura</th><th class="num">Ações</th></tr></thead><tbody>
     ${l.map(linha).join('')}</tbody></table></div></section>`;
 }
+/* Data de compra no cartão: aceita só um intervalo razoável, para um erro de digitação (ex.: 1980) não sumir numa fatura distante. */
+const LIM_COMPRA={atras:5,frente:1}; // anos
+const limitesCompra=()=>{const h=hoje();return{min:addMeses(h,-12*LIM_COMPRA.atras),max:addMeses(h,12*LIM_COMPRA.frente)}};
+const dataCompraOk=d=>{const l=limitesCompra();return !!d&&d>=l.min&&d<=l.max};
+const erroDataCompra=d=>{if(dataCompraOk(d))return '';const l=limitesCompra();return `Confira a data da compra: ela precisa estar entre ${fmtData(l.min)} e ${fmtData(l.max)}.`};
+/* Compras executadas: todas as compras do cartão (a parcelada aparece uma vez só), para editar ou remover.
+   As faturas são montadas a partir dessas compras, então mudar aqui já muda as faturas. */
+const mesCurto=m=>dt(m+'-01').toLocaleDateString('pt-BR',{month:'short',year:'numeric'}).replace('.','').replace(' de ','/');
+const chaveCompra=t=>{if(t.grupo)return t.grupo;const m=RE_PARC.exec(t.desc||'');return m?m[1]+'|'+m[3]:'u:'+t.id};
+function comprasDoCartao(c){
+  const g={};txDeCartao(c).forEach(t=>{const k=chaveCompra(t),m=RE_PARC.exec(t.desc||'');(g[k]=g[k]||{k,nome:m?m[1]:t.desc,n:m?+m[3]:1,l:[]}).l.push({t,i:m?+m[2]:1})});
+  return Object.values(g).map(x=>{x.l.sort((a,b)=>a.i-b.i||a.t.data.localeCompare(b.t.data));const p=x.l[0].t;
+    x.data=x.l[0].i===1?p.data:addMeses(p.data,1-x.l[0].i);x.total=x.l.reduce((a,q)=>a+q.t.valor,0);x.pagas=x.l.filter(q=>q.t.pago).length;x.catId=p.catId;return x})
+    .sort((a,b)=>b.data.localeCompare(a.data));
+}
+function comprasExecutadas(c){
+  const todas=comprasDoCartao(c);if(!todas.length)return '';
+  const q=semAcentoG(U.buscaCompras||''),l=todas.filter(x=>!q||semAcentoG(x.nome).includes(q)),lim=U.comprasLim||20,estranhas=todas.filter(x=>!dataCompraOk(x.data)).length;
+  const linha=x=>{const cat=S.cats.find(y=>y.id===x.catId),f1=faturaDe(c,x.l[0].t.data).chave,f2=faturaDe(c,x.l[x.l.length-1].t.data).chave,ok=dataCompraOk(x.data);
+    const sit=x.pagas===x.l.length?'<span class="pill ok">Paga</span>':x.pagas?`<span class="pill">${x.pagas} de ${x.l.length} pagas</span>`:'<span class="pill">Na fatura</span>';
+    return `<tr${ok?'':' class="estranha"'}><td>${ok?'':'<span class="pill bad" title="Data muito antiga ou muito à frente">Confira a data</span><br>'}${esc(fmtData(x.data))}</td><td><b>${esc(x.nome)}</b>${x.n>1?`<br><span class="muted" style="white-space:nowrap">${x.n}× de ${brl(x.l[0].t.valor)}</span>`:''}</td>
+      <td><span class="tab-cat">${bolhaCat(cat)}${esc(cat?nomeCat(cat.id):'Sem categoria')}</span></td><td style="white-space:nowrap">${esc(mesCurto(f1))}${f2!==f1?` a ${esc(mesCurto(f2))}`:''}</td><td>${sit}</td><td class="num neg">− ${brl(x.total)}</td>
+      <td class="num"><button class="btn sm ghost" data-a="editCompra" data-id="${esc(c.id)}" data-k="${esc(x.k)}">Editar</button><button class="btn sm ghost danger" data-a="excluirCompra" data-id="${esc(c.id)}" data-k="${esc(x.k)}" data-duplo="1">Remover</button></td></tr>`};
+  return `<section class="card"><div class="head"><h2>Compras executadas</h2><span class="sp"></span><span class="muted">${todas.length} ${todas.length===1?'compra':'compras'}${estranhas?` · <b class="neg">${estranhas} com data para conferir</b>`:''}</span></div>
+    <p class="muted">Histórico de todas as compras deste cartão. Ao editar ou remover uma compra, as faturas se ajustam sozinhas.</p>
+    <div class="tools"><input type="search" id="busca-compras" placeholder="Buscar compra" value="${esc(U.buscaCompras||'')}" aria-label="Buscar compra"></div>
+    ${l.length?`<div class="tab-wrap"><table class="tab-fat"><thead><tr><th>Data da compra</th><th>Compra</th><th>Categoria</th><th>Fatura</th><th>Situação</th><th class="num">Valor total</th><th class="num">Ações</th></tr></thead><tbody>
+    ${l.slice(0,lim).map(linha).join('')}</tbody></table></div>${l.length>lim?`<div class="tools"><button class="btn sm ghost" data-a="comprasMais">Mostrar mais (${l.length-lim})</button></div>`:''}`:'<p class="empty">Nenhuma compra encontrada.</p>'}</section>`;
+}
+// Editar a compra inteira (todas as parcelas de uma vez): as parcelas são refeitas com a data, valor e quantidade novos.
+function formCompra(c,k){
+  const x=comprasDoCartao(c).find(y=>y.k===k);if(!x)return;const velhas=x.l.map(q=>q.t);
+  abrirForm({titulo:'Editar compra',valores:{desc:x.nome,valor:x.total,data:x.data,catId:x.catId,parc:x.n,antes:true},
+    campos:[{k:'desc',l:'Descrição',req:true},{k:'valor',l:'Valor total (R$)',t:'money'},{k:'data',l:'Data da compra',t:'date',req:true},
+      {k:'catId',l:'Categoria',t:'select',o:opCats('Sem categoria','desp')},{k:'parc',l:'Número de parcelas',t:'number'},
+      {k:'antes',l:'Compra antiga: as parcelas das faturas anteriores à atual já foram pagas',t:'check'}],
+    salvar(o){
+      const e=erroDataCompra(o.data);if(e)return e;
+      const n=Math.min(48,Math.max(1,parseInt(o.parc)||1)),dia=dt(o.data).getDate(),cada=Math.round(o.valor/n),datas=velhas.map(t=>t.data);
+      const grupo=n>1?(velhas.find(t=>t.grupo)||{}).grupo||uid():'';
+      for(let i=0;i<n;i++){const d=addMeses(o.data,i,dia),velha=velhas[i],t=velha||{id:uid(),contaId:c.id,tipo:'desp',pessoaId:''};
+        // Parcela que continua na mesma fatura mantém a situação (paga ou a pagar); as que mudaram de fatura seguem a regra de compra antiga.
+        const manter=velha&&faturaDe(c,velha.data).chave===faturaDe(c,d).chave;
+        Object.assign(t,{desc:n>1?`${o.desc} (${i+1}/${n})`:o.desc,valor:i===n-1?o.valor-cada*(n-1):cada,data:d,catId:o.catId});
+        if(grupo)t.grupo=grupo;else delete t.grupo;
+        if(!manter){delete t.fatPaga;const v=o.antes&&compraAntiga(c.id,d,n);t.pago=!!v;if(v)t.pagaAntes=true;else delete t.pagaAntes}
+        if(!velha)S.tx.push(t);datas.push(d)}
+      const sobra=new Set(velhas.slice(n));if(sobra.size)S.tx=S.tx.filter(t=>!sobra.has(t));
+      salvarTx(...datas)},
+    excluir:()=>{removerCompra(velhas)},
+    aoAbrir(){const ver=()=>{const el=$('#f-antes'),d=$('#f-data').value,n=Math.min(48,Math.max(1,parseInt($('#f-parc').value)||1));if(!el)return;
+      const dia=d?dt(d).getDate():1;let q=0;if(d)for(let j=0;j<n;j++)if(compraAntiga(c.id,addMeses(d,j,dia),n))q++;
+      const l=el.closest('label');l.hidden=!q;l.style.display=q?'':'none';if(!q)el.checked=true};
+      ['#f-data','#f-parc'].forEach(s=>{$(s).addEventListener('input',ver);$(s).addEventListener('change',ver)});ver()}});
+  const l=limitesCompra(),i=$('#f-data');i.min=l.min;i.max=l.max;
+  const pagaFat=velhas.filter(t=>t.fatPaga).length;
+  $('#f-err').style.color='var(--muted)';$('#f-err').textContent=x.n>1?`Compra em ${x.n} parcelas${pagaFat?`, ${pagaFat} já ${pagaFat===1?'paga':'pagas'} em fatura`:''}. Ao salvar, todas as parcelas são refeitas.`:'';
+}
+function removerCompra(l){const s=new Set(l);S.tx=S.tx.filter(t=>!s.has(t));salvarTx(...l.map(t=>t.data))}
 V.cartoes=()=>{
   const aberto=U.cartaoVer&&S.contas.find(c=>c.id===U.cartaoVer&&ehCartao(c));if(aberto)return detalheCartao(aberto);
   const mes=hoje().slice(0,7),l=S.contas.filter(ehCartao);
@@ -2062,14 +2122,16 @@ function formTx(t,padrao,titulo){
     campos:[{k:'tipo'},{k:'valor',l:'Valor',t:'money'},{k:'pago',t:'check'},{k:'data',l:'Data',req:true},{k:'desc',l:'Descrição',req:true},{k:'catId'},{k:'contaId'},{k:'pessoaId'},{k:'antes',t:'check'}].concat(novo?[{k:'parc'}]:[]),
     salvar(o){
       // Despesa no cartão de crédito só fica paga quando a fatura for paga.
-      if(o.tipo==='desp'&&idsCartoes().has(o.contaId))o.pago=false;
+      if(o.tipo==='desp'&&idsCartoes().has(o.contaId)){o.pago=false;if(novo||o.data!==t.data){const e=erroDataCompra(o.data);if(e)return e}}
       const antes=o.antes;delete o.antes;
       if(novo){const n=Math.min(48,Math.max(1,parseInt(o.parc)||1)),dia=dt(o.data).getDate(),datas=[],grupo=n>1?uid():'';delete o.parc;
         for(let i=0;i<n;i++){const d=addMeses(o.data,i,dia),velha=antes&&compraAntiga(o.contaId,d,n),x={...o,id:uid(),data:d,desc:n>1?`${o.desc} (${i+1}/${n})`:o.desc,pago:(i===0&&o.pago)||velha};
           if(grupo)x.grupo=grupo;if(velha)x.pagaAntes=true; /* paga antes de cadastrar: não passa pelo pagamento da fatura */
           S.tx.push(x);datas.push(d)}
         salvarTx(...datas)}
-      else{const ant=t.data,datas=[ant];if((t.fatPaga||t.pagaAntes)&&o.contaId===t.contaId)o.pago=true; /* compra de fatura já paga continua paga */Object.assign(t,o);datas.push(t.data);
+      else{const ant=t.data,datas=[ant];if((t.fatPaga||t.pagaAntes)&&o.contaId===t.contaId)o.pago=true; /* compra de fatura já paga continua paga */
+        // Marcada como paga só por ser antiga: se a data mudou e a fatura não é mais antiga, volta a ficar a pagar.
+        if(t.pagaAntes&&!t.fatPaga&&o.contaId===t.contaId&&o.data!==t.data&&!compraAntiga(o.contaId,o.data,parcelasDaCompra(t).length||1)){o.pago=false;delete t.pagaAntes}Object.assign(t,o);datas.push(t.data);
         if(antes)parcelasDaCompra(t).forEach(x=>{if(!x.pago&&parcelaAntiga(x.contaId,x.data)){x.pago=true;x.pagaAntes=true;datas.push(x.data)}});
         salvarTx(...datas)}
     },
@@ -2086,6 +2148,7 @@ function formCartao(fixo){
       {k:'catId',l:'Categoria',t:'select',o:opCats('Sem categoria','desp')},{k:'parc',l:'Número de parcelas',t:'number'},
       {k:'antes',l:'Compra antiga: as parcelas das faturas anteriores à atual já foram pagas',t:'check'}],
     salvar(o){
+      const e=erroDataCompra(o.data);if(e)return e;
       const n=Math.min(48,Math.max(1,parseInt(o.parc)||1)),dia=dt(o.data).getDate(),cada=Math.round(o.valor/n),datas=[],grupo=n>1?uid():'';
       for(let i=0;i<n;i++){const d=addMeses(o.data,i,dia),velha=o.antes&&compraAntiga(o.contaId,d,n);
         const x={id:uid(),tipo:'desp',desc:n>1?`${o.desc} (${i+1}/${n})`:o.desc,valor:i===n-1?o.valor-cada*(n-1):cada,data:d,catId:o.catId,contaId:o.contaId,pessoaId:'',pago:velha}; // no cartão, fica a pagar até a fatura ser paga
@@ -2093,6 +2156,7 @@ function formCartao(fixo){
       salvarTx(...datas)},
     // A opção de parcelas já pagas só aparece quando alguma parcela cai numa fatura anterior à atual.
     aoAbrir(){if(cf){const l=$('#f-contaId').closest('label');l.hidden=true;l.style.display='none'}
+      {const l=limitesCompra(),i=$('#f-data');i.min=l.min;i.max=l.max}
       const ver=()=>{const el=$('#f-antes'),d=$('#f-data').value,n=Math.min(48,Math.max(1,parseInt($('#f-parc').value)||1));if(!el)return;
       const dia=d?dt(d).getDate():1;let q=0;if(d)for(let k=0;k<n;k++)if(compraAntiga($('#f-contaId').value,addMeses(d,k,dia),n))q++;
       const l=el.closest('label');l.hidden=!q;l.style.display=q?'':'none';if(!q)el.checked=true};
@@ -2300,10 +2364,13 @@ const A={
   verCartao(){U.filtroConta='cartoes';U.busca=''},
   pagarFatura(el){formPagarFatura(el.dataset.id,el.dataset.k)},
   limparFiltro(){U.filtroConta='';render()},
-  abrirCartao(el){U.cartaoVer=el.dataset.id;U.fatChave='';render();scrollTo(0,0)},
+  abrirCartao(el){U.cartaoVer=el.dataset.id;U.fatChave='';U.buscaCompras='';U.comprasLim=0;render();scrollTo(0,0)},
   cartaoVoltar(){U.cartaoVer=null;render()},
   fatMes(el){U.fatChave=mesMais(U.fatChave,+el.dataset.n);render()},
   parcVer(el){U.parcVer=U.parcVer===el.dataset.k?'':el.dataset.k;render()},
+  editCompra(el){const c=achar(S.contas,el.dataset.id);if(c)formCompra(c,el.dataset.k)},
+  excluirCompra(el){const c=achar(S.contas,el.dataset.id),x=c&&comprasDoCartao(c).find(y=>y.k===el.dataset.k);if(x){removerCompra(x.l.map(q=>q.t));render()}},
+  comprasMais(){U.comprasLim=(U.comprasLim||20)+20;render()},
   excluirTx(el){const t=achar(S.tx,el.dataset.id);if(t){S.tx=S.tx.filter(x=>x!==t);salvarTx(t.data);render()}},
   txTipo(el){
     // "Meta": leva o valor, a conta e a data digitados para o "Guardar na meta".
@@ -2403,6 +2470,7 @@ document.addEventListener('change',e=>{const el=e.target,a=el.dataset&&el.datase
   el.checked=false;formPagarFatura(el.dataset.id,el.dataset.k)});
 document.addEventListener('change',e=>{const el=e.target;if(el.dataset&&el.dataset.a==='feito'){if(document.body.classList.contains('leitura')){el.checked=!el.checked;return}const t=achar(S.tarefas,el.dataset.id);if(t){t.feito=el.checked;salvar('tarefas');render()}}});
 document.addEventListener('input',e=>{if(e.target.id==='busca'){U.busca=e.target.value;const pos=e.target.selectionStart;render();const b=$('#busca');b.focus();b.setSelectionRange(pos,pos)}});
+document.addEventListener('input',e=>{if(e.target.id==='busca-compras'){U.buscaCompras=e.target.value;U.comprasLim=0;const pos=e.target.selectionStart;render();const b=$('#busca-compras');b.focus();b.setSelectionRange(pos,pos)}});
 document.addEventListener('input',e=>{if(e.target.id==='inv-busca'){U.invBusca=e.target.value;const pos=e.target.selectionStart;render();const b=$('#inv-busca');b.focus();b.setSelectionRange(pos,pos)}});
 document.addEventListener('change',e=>{if(e.target.id==='inv-filtro'){U.invFiltro=e.target.value;render()}});
 $('#arq-inv').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>importarInv(String(r.result));r.readAsText(f,'UTF-8');e.target.value=''});
