@@ -1014,11 +1014,11 @@ function comprasParceladas(c){
   return `<section class="card"><div class="head"><h2>Compras parceladas</h2><span class="sp"></span><span class="muted">${l.filter(x=>x.prox).length} em andamento</span></div><div class="tab-wrap"><table class="tab-fat"><thead><tr><th>Compra</th><th>Parcelas</th><th class="num">Valor</th><th class="num">Falta pagar</th><th>Próxima fatura</th><th class="num">Ações</th></tr></thead><tbody>
     ${l.map(linha).join('')}</tbody></table></div></section>`;
 }
-/* Data de compra no cartão: aceita só um intervalo razoável, para um erro de digitação (ex.: 1980) não sumir numa fatura distante. */
+/* Data de compra no cartão: qualquer data é aceita, mas uma muito antiga ou muito à frente (ex.: 1980, erro de digitação)
+   aparece marcada em "Compras executadas" para conferir. */
 const LIM_COMPRA={atras:5,frente:1}; // anos
 const limitesCompra=()=>{const h=hoje();return{min:addMeses(h,-12*LIM_COMPRA.atras),max:addMeses(h,12*LIM_COMPRA.frente)}};
 const dataCompraOk=d=>{const l=limitesCompra();return !!d&&d>=l.min&&d<=l.max};
-const erroDataCompra=d=>{if(dataCompraOk(d))return '';const l=limitesCompra();return `Confira a data da compra: ela precisa estar entre ${fmtData(l.min)} e ${fmtData(l.max)}.`};
 /* Compras executadas: todas as compras do cartão (a parcelada aparece uma vez só), para editar ou remover.
    As faturas são montadas a partir dessas compras, então mudar aqui já muda as faturas. */
 const mesCurto=m=>dt(m+'-01').toLocaleDateString('pt-BR',{month:'short',year:'numeric'}).replace('.','').replace(' de ','/');
@@ -1051,7 +1051,6 @@ function formCompra(c,k){
       {k:'catId',l:'Categoria',t:'select',o:opCats('Sem categoria','desp')},{k:'parc',l:'Número de parcelas',t:'number'},
       {k:'antes',l:'Compra antiga: as parcelas das faturas anteriores à atual já foram pagas',t:'check'}],
     salvar(o){
-      const e=erroDataCompra(o.data);if(e)return e;
       const n=Math.min(48,Math.max(1,parseInt(o.parc)||1)),dia=dt(o.data).getDate(),cada=Math.round(o.valor/n),datas=velhas.map(t=>t.data);
       const grupo=n>1?(velhas.find(t=>t.grupo)||{}).grupo||uid():'';
       for(let i=0;i<n;i++){const d=addMeses(o.data,i,dia),velha=velhas[i],t=velha||{id:uid(),contaId:c.id,tipo:'desp',pessoaId:''};
@@ -1068,7 +1067,6 @@ function formCompra(c,k){
       const dia=d?dt(d).getDate():1;let q=0;if(d)for(let j=0;j<n;j++)if(compraAntiga(c.id,addMeses(d,j,dia),n))q++;
       const l=el.closest('label');l.hidden=!q;l.style.display=q?'':'none';if(!q)el.checked=true};
       ['#f-data','#f-parc'].forEach(s=>{$(s).addEventListener('input',ver);$(s).addEventListener('change',ver)});ver()}});
-  const l=limitesCompra(),i=$('#f-data');i.min=l.min;i.max=l.max;
   const pagaFat=velhas.filter(t=>t.fatPaga).length;
   $('#f-err').style.color='var(--muted)';$('#f-err').textContent=x.n>1?`Compra em ${x.n} parcelas${pagaFat?`, ${pagaFat} já ${pagaFat===1?'paga':'pagas'} em fatura`:''}. Ao salvar, todas as parcelas são refeitas.`:'';
 }
@@ -2122,7 +2120,7 @@ function formTx(t,padrao,titulo){
     campos:[{k:'tipo'},{k:'valor',l:'Valor',t:'money'},{k:'pago',t:'check'},{k:'data',l:'Data',req:true},{k:'desc',l:'Descrição',req:true},{k:'catId'},{k:'contaId'},{k:'pessoaId'},{k:'antes',t:'check'}].concat(novo?[{k:'parc'}]:[]),
     salvar(o){
       // Despesa no cartão de crédito só fica paga quando a fatura for paga.
-      if(o.tipo==='desp'&&idsCartoes().has(o.contaId)){o.pago=false;if(novo||o.data!==t.data){const e=erroDataCompra(o.data);if(e)return e}}
+      if(o.tipo==='desp'&&idsCartoes().has(o.contaId))o.pago=false;
       const antes=o.antes;delete o.antes;
       if(novo){const n=Math.min(48,Math.max(1,parseInt(o.parc)||1)),dia=dt(o.data).getDate(),datas=[],grupo=n>1?uid():'';delete o.parc;
         for(let i=0;i<n;i++){const d=addMeses(o.data,i,dia),velha=antes&&compraAntiga(o.contaId,d,n),x={...o,id:uid(),data:d,desc:n>1?`${o.desc} (${i+1}/${n})`:o.desc,pago:(i===0&&o.pago)||velha};
@@ -2148,7 +2146,6 @@ function formCartao(fixo){
       {k:'catId',l:'Categoria',t:'select',o:opCats('Sem categoria','desp')},{k:'parc',l:'Número de parcelas',t:'number'},
       {k:'antes',l:'Compra antiga: as parcelas das faturas anteriores à atual já foram pagas',t:'check'}],
     salvar(o){
-      const e=erroDataCompra(o.data);if(e)return e;
       const n=Math.min(48,Math.max(1,parseInt(o.parc)||1)),dia=dt(o.data).getDate(),cada=Math.round(o.valor/n),datas=[],grupo=n>1?uid():'';
       for(let i=0;i<n;i++){const d=addMeses(o.data,i,dia),velha=o.antes&&compraAntiga(o.contaId,d,n);
         const x={id:uid(),tipo:'desp',desc:n>1?`${o.desc} (${i+1}/${n})`:o.desc,valor:i===n-1?o.valor-cada*(n-1):cada,data:d,catId:o.catId,contaId:o.contaId,pessoaId:'',pago:velha}; // no cartão, fica a pagar até a fatura ser paga
@@ -2156,7 +2153,6 @@ function formCartao(fixo){
       salvarTx(...datas)},
     // A opção de parcelas já pagas só aparece quando alguma parcela cai numa fatura anterior à atual.
     aoAbrir(){if(cf){const l=$('#f-contaId').closest('label');l.hidden=true;l.style.display='none'}
-      {const l=limitesCompra(),i=$('#f-data');i.min=l.min;i.max=l.max}
       const ver=()=>{const el=$('#f-antes'),d=$('#f-data').value,n=Math.min(48,Math.max(1,parseInt($('#f-parc').value)||1));if(!el)return;
       const dia=d?dt(d).getDate():1;let q=0;if(d)for(let k=0;k<n;k++)if(compraAntiga($('#f-contaId').value,addMeses(d,k,dia),n))q++;
       const l=el.closest('label');l.hidden=!q;l.style.display=q?'':'none';if(!q)el.checked=true};
