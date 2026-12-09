@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hibraw no celular — protótipo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&family=Nunito:wght@800;900&display=swap" rel="stylesheet">
+<style>
+/* Protótipo de celular: o Hibraw de verdade dentro da moldura de um aparelho (só no modo demonstração). */
+:root{--marinho:#1f3b8c;--azul:#3d74e0;--ceu:#7cd6f2;--tela-l:390px;--tela-a:844px;--borda:13px}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;color:#e8f0ff;background:#13275e;overflow:hidden;
+  display:grid;grid-template-columns:minmax(260px,1fr) auto minmax(260px,1fr);align-items:center;align-content:center;gap:40px;padding:24px 40px;isolation:isolate}
+body::before{content:"";position:fixed;inset:auto -10% -40% auto;width:60vw;aspect-ratio:1;border-radius:50%;background:var(--azul);opacity:.35;filter:blur(90px);z-index:-1}
+body::after{content:"";position:fixed;inset:-30% auto auto -15%;width:45vw;aspect-ratio:1;border-radius:50%;background:var(--ceu);opacity:.12;filter:blur(90px);z-index:-1}
+
+.lado{max-width:340px}
+.lado.esq{justify-self:end}
+.marca{display:flex;align-items:center;gap:12px;margin-bottom:28px}
+.marca svg{width:46px;height:46px;flex:none}
+.marca b{font:900 26px/1 "Nunito",sans-serif;letter-spacing:.015em;color:#fff}
+.marca small{display:block;font-size:12px;color:#b9cdf5;margin-top:5px}
+h1{font:700 30px/1.15 "Bricolage Grotesque","Trebuchet MS",sans-serif;margin:0 0 12px;color:#fff;text-wrap:balance}
+.lado p{margin:0 0 10px;color:#c9d9fb;font-size:14.5px;line-height:1.55}
+.dica{margin-top:20px;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.07);border:1px solid rgba(124,214,242,.25);font-size:13.5px;color:#d7e5ff}
+.dica code{font-family:inherit;font-weight:600;color:#fff}
+
+.atalhos{display:flex;flex-direction:column;gap:5px}
+.atalhos h2{font:600 13px/1 "IBM Plex Sans",sans-serif;color:#b9cdf5;margin:0 0 6px;letter-spacing:.01em}
+.atalhos h3{font:600 12px/1 "IBM Plex Sans",sans-serif;color:#9fb6e6;margin:12px 0 2px 4px}
+.atalhos button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;font:500 14.5px/1 inherit;font-family:inherit;color:#fff;
+  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:11px 14px;cursor:pointer}
+.atalhos button:hover{background:rgba(255,255,255,.12);border-color:rgba(124,214,242,.5)}
+.atalhos button[aria-current="true"]{background:#fff;color:var(--marinho);border-color:#fff}
+.atalhos button:focus-visible,.ferr button:focus-visible{outline:2px solid var(--ceu);outline-offset:2px}
+.atalhos svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.ferr{display:flex;gap:8px;margin-top:14px}
+.ferr button{flex:1;font:500 13px/1 inherit;font-family:inherit;color:#d7e5ff;background:transparent;border:1px solid rgba(255,255,255,.2);border-radius:10px;padding:10px;cursor:pointer}
+.ferr button:hover{border-color:var(--ceu);color:#fff}
+
+/* O aparelho */
+.palco{width:calc(var(--tela-l) + 2*var(--borda));height:calc(var(--tela-a) + 2*var(--borda));transform-origin:center;transform:scale(var(--escala,1));align-self:center;margin:calc((var(--escala,1) - 1) * 435px) 0}
+.aparelho{position:relative;width:100%;height:100%;border-radius:62px;padding:var(--borda);
+  background:linear-gradient(145deg,#2b3550,#0d1220 55%,#232c45);box-shadow:0 0 0 2px #3a4563 inset,0 40px 80px -30px rgba(3,8,30,.9),0 0 0 1px rgba(255,255,255,.06)}
+.aparelho::before,.aparelho::after{content:"";position:absolute;width:4px;border-radius:2px;background:#2a3350}
+.aparelho::before{left:-4px;top:170px;height:64px;box-shadow:0 84px 0 #2a3350}
+.aparelho::after{right:-4px;top:210px;height:96px}
+.tela{position:relative;width:100%;height:100%;border-radius:50px;overflow:hidden;background:#fff;display:flex;flex-direction:column}
+.status{height:50px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px 0 34px;font:600 15px/1 "IBM Plex Sans",sans-serif;color:#0e1a2b;background:#fff;position:relative}
+.ilha{position:absolute;left:50%;top:11px;transform:translateX(-50%);width:118px;height:32px;border-radius:20px;background:#05070d}
+.icones{display:flex;align-items:center;gap:6px}
+.icones svg{height:12px;fill:#0e1a2b}
+iframe{flex:1;width:100%;border:0;display:block;background:#fff}
+.barra-home{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);width:134px;height:5px;border-radius:3px;background:rgba(14,26,43,.35);pointer-events:none}
+
+@media (max-width:1100px){body{grid-template-columns:auto;justify-content:center;overflow:auto}.lado{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<section class="lado esq" aria-label="Sobre o protótipo">
+  <div class="marca"><svg viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="t" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7cd6f2"/><stop offset=".6" stop-color="#3d74e0"/><stop offset="1" stop-color="#1f3b8c"/></linearGradient></defs><rect x="8" y="8" width="184" height="184" rx="46" fill="url(#t)"/><path d="M46 48 V154 H158" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><polyline points="62,78 84,130 104,98 124,130 150,66" fill="none" stroke="#fff" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/><circle cx="150" cy="66" r="12" fill="#fff"/></svg>
+    <div><b>HIBRAW</b><small>Organização que transforma.</small></div></div>
+  <h1>O Hibraw no seu celular.</h1>
+  <p>Este é o site de verdade, na largura de um celular. Toque, navegue e lance como faria no aparelho.</p>
+  <p>Tudo roda no modo demonstração: o banco é temporário e some ao fechar.</p>
+  <div class="dica">Contas prontas, senha <code>Hibraw-Demonstracao-2026</code>:<br><code>admin@demo.hibraw</code> e <code>ana@demo.hibraw</code></div>
+</section>
+
+<div class="palco" id="palco">
+  <div class="aparelho">
+    <div class="tela">
+      <div class="status" aria-hidden="true"><span id="hora">9:41</span><span class="ilha"></span>
+        <span class="icones"><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+        <svg viewBox="0 0 16 12"><path d="M8 2.2c2.4 0 4.6.9 6.3 2.5l1.2-1.3A10.6 10.6 0 0 0 8 .4 10.6 10.6 0 0 0 .5 3.4l1.2 1.3A9 9 0 0 1 8 2.2zm0 3.6c1.4 0 2.7.5 3.7 1.4l1.2-1.3A7.2 7.2 0 0 0 8 4a7.2 7.2 0 0 0-4.9 1.9l1.2 1.3c1-.9 2.3-1.4 3.7-1.4zM8 9.4a2 2 0 0 0-1.4.6L8 11.6 9.4 10A2 2 0 0 0 8 9.4z"/></svg>
+        <svg viewBox="0 0 27 12"><rect x=".5" y=".5" width="22" height="11" rx="3" fill="none" stroke="#0e1a2b" opacity=".45"/><rect x="2" y="2" width="16" height="8" rx="2"/><rect x="24" y="4" width="2" height="4" rx="1" opacity=".45"/></svg></span></div>
+      <iframe id="app" src="/" title="Hibraw no celular"></iframe>
+      <span class="barra-home"></span>
+    </div>
+  </div>
+</div>
+
+<nav class="lado atalhos" aria-label="Ir direto para uma tela">
+  <h2>Ir direto para</h2>
+  <button type="button" data-rota="inicio"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Início</button>
+  <h3>Dia a dia</h3>
+  <button type="button" data-rota="pagamentos"><svg viewBox="0 0 24 24"><path d="M4 5h16v15H4z M4 9h16 M8 3v4 M16 3v4 M9 14.5l2 2 4-4"/></svg>Pagamentos</button>
+  <button type="button" data-rota="transacoes"><svg viewBox="0 0 24 24"><path d="M7 4v16 M3 8l4-4 4 4 M17 20V4 M13 16l4 4 4-4"/></svg>Transações</button>
+  <h3>Seu dinheiro</h3>
+  <button type="button" data-rota="cartoes"><svg viewBox="0 0 24 24"><path d="M3 6h18v12H3z M3 10h18 M7 15h4"/></svg>Cartões</button>
+  <button type="button" data-rota="patrimonio"><svg viewBox="0 0 24 24"><path d="M3 21h18 M5 21V11 M9.5 21V11 M14.5 21V11 M19 21V11 M3 11l9-7 9 7"/></svg>Patrimônio</button>
+  <h3>Planejar</h3>
+  <button type="button" data-rota="planejamento"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/></svg>Planejamento</button>
+  <h3>Conta</h3>
+  <button type="button" data-rota="conta"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8z M4 21a8 8 0 0 1 16 0"/></svg>Minha conta</button>
+  <button type="button" data-rota="usuarios"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z M9 12l2 2 4-4"/></svg>Usuários (admin)</button>
+  <div class="ferr"><button type="button" id="recarregar">Recarregar</button><button type="button" id="abrir">Abrir em tela cheia</button></div>
+</nav>
+<script src="prototipo.js"></script>
+</body>
+</html>
