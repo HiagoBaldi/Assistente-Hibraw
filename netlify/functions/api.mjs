@@ -12,6 +12,8 @@
 //   GET  /api/dados               -> { fatias: { id: { v, versao } }, usuario }
 //   GET  /api/fatias/:id          -> { v, versao } ou 404
 //   PUT  /api/fatias/:id          { v, versao } -> { versao } | 409 { v, versao } | 400 { erro }
+//   GET  /api/cripto/cotacoes?ids=bitcoin,ethereum -> { cotacoes: { id: { brl, var24h, em } }, erro? }
+//   GET  /api/cripto/busca?q=pepe -> { moedas: [{ id, nome, simbolo }] }
 //   POST /api/senha               { atual, nova }
 //   PUT  /api/perfil              { nome }  (o WhatsApp só muda pelo código)
 // Confirmação do WhatsApp (ligada com HIBRAW_BOT_ENVIO_URL; sem ela, nada acima funciona):
@@ -22,6 +24,7 @@
 //   POST /api/admin/usuarios/:id/link   (novo link de senha, mostrado uma vez)
 //   PUT  /api/admin/usuarios/:id/ativo  { ativo }
 //   GET  /api/admin/auditoria | GET/PUT /api/admin/ajustes { cadastroAberto }
+import { cotacoes, buscar as buscarCripto } from "../lib/cripto.mjs";
 import { dadosDo } from "../lib/dados.mjs";
 import {
   adminsAtivos, atualizarNome, auditar, bloqueado, concluirPrimeiroAcesso, cookieApagar, cookieSessao,
@@ -218,6 +221,10 @@ export default async (req, context) => {
       return json({ versao: r.versao });
     }
 
+    // Cotações de cripto em reais (o painel não pode falar direto com o CoinGecko).
+    if (rota("GET", "cripto", "cotacoes")) return json(await cotacoes(String(url.searchParams.get("ids") || "").split(",")));
+    if (rota("GET", "cripto", "busca")) return json(await buscarCripto(url.searchParams.get("q")));
+
     if (rota("POST", "senha")) {
       const c = await corpoDe(req);
       const atual = texto(c?.atual, 400), nova = texto(c?.nova, 400);
@@ -303,5 +310,5 @@ export default async (req, context) => {
   }
 };
 
-export const config = { path: ["/api/sessao", "/api/entrar", "/api/sair", "/api/cadastro", "/api/primeiro-acesso", "/api/link/*", "/api/dados", "/api/fatias/*", "/api/senha", "/api/perfil", "/api/whatsapp/*", "/api/admin/*"] };
+export const config = { path: ["/api/sessao", "/api/entrar", "/api/sair", "/api/cadastro", "/api/primeiro-acesso", "/api/link/*", "/api/dados", "/api/fatias/*", "/api/senha", "/api/perfil", "/api/whatsapp/*", "/api/cripto/*", "/api/admin/*"] };
 

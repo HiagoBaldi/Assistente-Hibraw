@@ -105,6 +105,8 @@ const resgatado=inv=>(inv.resgates||[]).reduce((a,r)=>a+r.bruto,0);
 // Valor atual: última atualização informada, mais aportes e menos resgates depois dela; sem atualização, estimado pela taxa (renda fixa) ou o valor aplicado.
 function valorAtual(S,inv,hoje,idx){
   const gr=grupo(inv.tipo);if(gr==='fin'||gr==='cons'||inv.status==='resgatado'||inv.status==='cancelado')return 0;
+  // Cripto com quantidade: quantidade × preço de mercado em reais (idx.cotacoes, buscado pelo painel). Sem cotação, cai nas regras de baixo.
+  const cot=precoCripto(inv,idx);if(cot)return Math.round(qtdCripto(inv)*cot.brl*100);
   const vs=(inv.valores||[]).filter(v=>v.data<=hoje).sort((a,b)=>a.data.localeCompare(b.data)),ult=vs[vs.length-1];
   const movsDepois=d=>vinculados(S,inv.id).filter(t=>t.pago&&t.data>d&&(t.invTipo==='aporte'||(t.invTipo==='parcela'&&gr==='prev'))).reduce((a,t)=>a+t.valor,0)-(inv.resgates||[]).filter(r=>r.data>d).reduce((a,r)=>a+r.bruto,0);
   if(ult)return Math.max(0,ult.valor+movsDepois(ult.data));
@@ -114,6 +116,13 @@ function valorAtual(S,inv,hoje,idx){
     return ls.reduce((a,l)=>a+C.corrigir(l.principal,tx,C.difDias(fim,l.data)),0);
   }
   return ls.reduce((a,l)=>a+l.principal,0);
+}
+const QTD=1e10;
+const arredQtd=q=>Math.max(0,Math.round((+q||0)*QTD)/QTD);
+const qtdCripto=inv=>arredQtd(inv.cripto&&inv.cripto.qtd);
+function precoCripto(inv,idx){
+  if(!inv.cripto||!inv.cripto.id||!idx||!idx.cotacoes)return null;
+  const c=idx.cotacoes[inv.cripto.id];return c&&typeof c.brl==='number'&&c.brl>=0?c:null;
 }
 const resultado=(S,inv,hoje,idx)=>valorAtual(S,inv,hoje,idx)+resgatado(inv)-investido(S,inv);
 function statusDe(inv,hoje){
@@ -151,6 +160,7 @@ function doMes(S,mes){
 const novoTx=(inv,o)=>({id:uid(),inv:inv.id,pessoaId:'',pago:true,catId:'',...o});
 function aporte(S,inv,o){
   const t=novoTx(inv,{invTipo:'aporte',transf:'inv-'+inv.id,tipo:'desp',desc:`Aporte em ${inv.nome}`,valor:o.valor,data:o.data,contaId:o.contaId||inv.contaId||''});
+  if(inv.cripto&&o.qtd>0){inv.cripto.qtd=arredQtd(qtdCripto(inv)+ +o.qtd);t.invQtd=arredQtd(o.qtd)} // comprou mais moedas
   S.tx.push(t);return t;
 }
 // Resgate: calcula o IR conforme o tipo, devolve o principal como transferência e o rendimento líquido como receita.
@@ -168,13 +178,17 @@ function resgate(S,inv,o,idx,catRend){
   const ganhoLiq=Math.max(0,r.ganho-r.ir),devolve=r.liquido-ganhoLiq,txIds=[],conta=o.contaId||inv.contaId||'';
   if(devolve>0){const t=novoTx(inv,{invTipo:'resgate',transf:'inv-'+inv.id,tipo:'rec',desc:`Resgate de ${inv.nome}`,valor:devolve,data:o.data,contaId:conta});S.tx.push(t);txIds.push(t.id)}
   if(ganhoLiq>0){const t=novoTx(inv,{invTipo:'ganho',tipo:'rec',desc:`Rendimento de ${inv.nome}`,valor:ganhoLiq,data:o.data,contaId:conta,catId:catRend});S.tx.push(t);txIds.push(t.id)}
-  (inv.resgates||(inv.resgates=[])).push({id:uid(),data:o.data,bruto:r.bruto,ir:r.ir,principal:r.principal,ganho:r.ganho,txIds});
+  const reg={id:uid(),data:o.data,bruto:r.bruto,ir:r.ir,principal:r.principal,ganho:r.ganho,txIds};
+  // Cripto: vendeu uma parte das moedas, na mesma proporção do valor resgatado.
+  if(inv.cripto&&r.saldo>0){const q=qtdCripto(inv),sai=r.bruto>=r.saldo?q:arredQtd(q*r.bruto/r.saldo);reg.qtd=sai;inv.cripto.qtd=arredQtd(q-sai)}
+  (inv.resgates||(inv.resgates=[])).push(reg);
   if(r.saldo-r.bruto<=0)inv.status='resgatado';
   return r;
 }
 function desfazerResgate(S,inv,id){
   const r=(inv.resgates||[]).find(x=>x.id===id);if(!r)return [];
   const datas=[];S.tx=S.tx.filter(t=>{const sai=r.txIds.includes(t.id);if(sai)datas.push(t.data);return !sai});
+  if(inv.cripto&&r.qtd>0)inv.cripto.qtd=arredQtd(qtdCripto(inv)+r.qtd);
   inv.resgates=inv.resgates.filter(x=>x!==r);if(inv.status==='resgatado')inv.status='ativo';return datas;
 }
 // Antecipação de financiamento: entra na tabela depois das parcelas já pagas e sai da conta como despesa.
@@ -239,6 +253,7 @@ function validar(inv){
     if(!(c.taxaAdm>=0&&c.taxaAdm<=100))return 'A taxa de administração vai de 0% a 100%.';if(c.pagasAntes>=c.n)return 'As parcelas já pagas precisam ser menos que o total.'}
   if(gr==='prev'){const p=inv.prev||{};if(p.plano!=='PGBL'&&p.plano!=='VGBL')return 'Escolha PGBL ou VGBL.';if(p.regime!=='regressivo'&&p.regime!=='progressivo')return 'Escolha a tabela de IR.';
     if(p.taxaAdm<0||p.taxaAdm>10)return 'A taxa de administração vai de 0% a 10% ao ano.'}
+  if(inv.cripto){const k=inv.cripto;if(!k.id||!/^[a-z0-9][a-z0-9-]{0,79}$/.test(k.id))return 'Escolha a moeda.';if(!(k.qtd>=0)||k.qtd>1e15)return 'Informe a quantidade de moedas.'}
   if(gr==='inv'){const a=inv.apl||{};if(a.taxa<0||a.taxa>1000)return 'Taxa fora do esperado.';if(a.vencimento&&a.vencimento<inv.inicio)return 'O vencimento não pode ser antes da aplicação.'}
   return '';
 }
@@ -311,6 +326,6 @@ function exemplos(hoje,contaId){
 }
 
 g.HInv={TIPOS,STATUS,RENDA_FIXA,ISENTOS,SEM_IR_AUTO,grupo,temParcelas,vinculados,cronograma,dataParcela,pagas,pagasAntes,sincronizar,atualizarStatus,
-  saldoDevedor,fundoPago,lotes,investido,resgatado,valorAtual,resultado,statusDe,patrimonio,doMes,aporte,simularResgate,resgate,desfazerResgate,
+  saldoDevedor,fundoPago,lotes,investido,resgatado,valorAtual,qtdCripto,precoCripto,arredQtd,resultado,statusDe,patrimonio,doMes,aporte,simularResgate,resgate,desfazerResgate,
   antecipar,desfazerExtra,lance,contemplar,desfazerContemplacao,remover,contarVinculos,registrar,validar,csvItens,csvCronograma,lerCSVItens,exemplos,uid};
 })(typeof window!=='undefined'?window:globalThis);
