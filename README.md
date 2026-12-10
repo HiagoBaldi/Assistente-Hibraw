@@ -21,6 +21,9 @@ Painel pessoal de finanças, agenda e tarefas, com lançamentos pelo WhatsApp.
 | `gastei 80 no Nubank` | Compra no cartão: fica na fatura e só conta como paga quando a fatura for paga no painel |
 | `quanto gastei este mês?` | Resumo do mês |
 | `ajuda` | Lista de exemplos |
+| Áudio falando o gasto | Vira texto e é lançado como se fosse escrito (precisa da `GROQ_API_KEY` ou `OPENAI_API_KEY`) |
+| Foto de comprovante Pix, nota, recibo ou boleto | Um lançamento com o valor, a data e quem recebeu |
+| PDF ou foto de extrato ou fatura do cartão | Até 3 lançamentos entram direto. Com mais, o robô mostra um resumo e espera um "sim". O que já estava no Hibraw (mesmo valor, tipo e dia) fica de fora |
 
 O Hibraw responde no WhatsApp confirmando o que registrou. O painel aberto mostra a novidade em até 15 segundos.
 
@@ -128,3 +131,7 @@ netlify database migrations apply    # cria as tabelas no banco local
 ```
 
 Crie um `.env` com valores de teste (`HIBRAW_SENHA`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_NUMEROS`). Sem `WHATSAPP_TOKEN`, o webhook não envia mensagens e devolve as respostas no corpo da requisição, para conferência.
+
+## Servidor próprio (Windows)
+
+O guia completo está em [docs/HOSPEDAGEM-WINDOWS.md](docs/HOSPEDAGEM-WINDOWS.md). No servidor, o Hibraw se atualiza sozinho: a cada 5 minutos a tarefa "Hibraw - atualizar" confere o ramo `feature/multi-user` no GitHub e, se houver versão nova, aplica e religa o site e o bot. Ou seja, o que entrar nesse ramo vai para o ar em poucos minutos.
