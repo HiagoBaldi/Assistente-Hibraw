@@ -560,22 +560,24 @@ function ocorre(ev,dia){
 const eventosDo=dia=>S.eventos.filter(e=>ocorre(e,dia)).sort((a,b)=>(a.ini||'').localeCompare(b.ini||''));
 
 /* ---------- pedaços de tela ---------- */
+// Categoria com o ícone dela (ex.: Assinaturas = tvzinha), nas linhas de lançamento.
+const catTxt=id=>{const c=S.cats.find(x=>x.id===id);return `<span class="cat-mini">${bolhaCat(c)}${esc(nomeCat(id)||'Sem categoria')}</span>`};
 function linhaTx(t){
   // Compra no cartão: mostra em qual fatura está; ela é paga pela fatura, não sozinha.
   const cartao=cartaoDe(t);
   if(cartao){const f=faturaInfo(cartao,fatChave(cartao,t)),mesF=dt(f.vence).toLocaleDateString('pt-BR',{month:'short',year:'2-digit'}).replace('.','');
-    return `<li class="row"><div class="when">${fmtDia(t.data)}</div>
-  <div class="what"><b>${esc(t.desc)}</b><span>${esc(nomeCat(t.catId)||'Sem categoria')} · ${esc(cartao.nome)} · fatura de ${esc(mesF)}</span></div>
+    return `<li class="row tx"><div class="when">${fmtDia(t.data)}</div>
+  <div class="what"><b>${esc(t.desc)}</b><span>${catTxt(t.catId)} · ${esc(cartao.nome)} · fatura de ${esc(mesF)}</span></div>
   <span class="pill ${t.pago?'saida':''}">${t.pago?'Paga':'Na fatura'}</span><div class="val desp">− ${brl(t.valor)}</div>
   <div class="acts">${t.pago?'':`<button class="btn sm" data-a="pagarFatura" data-id="${esc(cartao.id)}" data-k="${esc(f.chave)}">Pagar fatura</button>`}<button class="btn sm ghost" data-a="editTx" data-id="${esc(t.id)}">Editar</button></div></li>`}
   if(t.meta){const m=(S.cfg.metas||[]).find(x=>x.id===t.meta);
-    return `<li class="row"><div class="when">${fmtDia(t.data)}</div>
+    return `<li class="row tx"><div class="when">${fmtDia(t.data)}</div>
   <div class="what"><b>${esc(t.desc)}</b><span>Meta ${esc(m?m.nome:'')} · ${esc(nomeDe(S.contas,t.contaId)||'Sem conta')}</span></div>
   <span class="pill">${t.tipo==='desp'?'Guardado':'Resgatado'}</span><div class="val">${t.tipo==='desp'?'−':'+'} ${brl(t.valor)}</div>
   <div class="acts"><button class="btn sm ghost" data-a="editTx" data-id="${esc(t.id)}">Editar</button></div></li>`}
   const s=situacao(t);
-  return `<li class="row"><div class="when">${fmtDia(t.data)}</div>
-  <div class="what"><b>${esc(t.desc)}</b><span>${t.inv?(t.transf?'Transferência':esc(nomeCat(t.catId)||'Sem categoria')):esc(nomeCat(t.catId)||'Sem categoria')} · ${esc(nomeDe(S.contas,t.contaId)||'Sem conta')}${t.pessoaId&&nomeDe(S.pessoas,t.pessoaId)?' · '+esc(nomeDe(S.pessoas,t.pessoaId)):''}${t.inv?` · <a href="#patrimonio" data-a="invAbrir" data-id="${esc(t.inv)}">${esc((invDe(t.inv)||{}).nome||t.invOrfao||'item excluído')}</a>`:''}</span></div>
+  return `<li class="row tx"><div class="when">${fmtDia(t.data)}</div>
+  <div class="what"><b>${esc(t.desc)}</b><span>${t.inv&&t.transf?'Transferência':catTxt(t.catId)} · ${esc(nomeDe(S.contas,t.contaId)||'Sem conta')}${t.pessoaId&&nomeDe(S.pessoas,t.pessoaId)?' · '+esc(nomeDe(S.pessoas,t.pessoaId)):''}${t.inv?` · <a href="#patrimonio" data-a="invAbrir" data-id="${esc(t.inv)}">${esc((invDe(t.inv)||{}).nome||t.invOrfao||'item excluído')}</a>`:''}</span></div>
   <span class="pill ${s.c}">${s.t}</span><div class="val ${t.tipo==='rec'?'rec':'desp'}">${t.tipo==='desp'?'−':'+'} ${brl(t.valor)}</div>
   <div class="acts">${t.pago?'':`<button class="btn sm" data-a="pagar" data-id="${esc(t.id)}">${t.tipo==='rec'?'Marcar recebido':'Marcar pago'}</button>`}<button class="btn sm ghost" data-a="editTx" data-id="${esc(t.id)}">Editar</button></div></li>`;
 }
@@ -901,7 +903,7 @@ V.transacoes=()=>{
     :`<div class="kpi"><span>Receita</span><b class="pos">${brl(r.rec)}</b></div><div class="kpi"><span>Despesas</span><b>${brl(r.pago)}</b></div><div class="kpi"><span>Pendente</span><b>${brl(r.aPagar)}</b></div>`;
   // Modo "Selecionar para excluir": cada linha ganha uma caixinha; só vale o que está visível na lista.
   const sel=U.selTx;if(sel)[...sel].forEach(id=>{if(!l.some(t=>t.id===id))sel.delete(id)});
-  const linhas=l.map(t=>sel?linhaTx(t).replace('<li class="row">',`<li class="row"><label class="chk"><input type="checkbox" data-a="selTx" data-id="${esc(t.id)}"${sel.has(t.id)?' checked':''} aria-label="Selecionar ${esc(t.desc)}"></label>`):linhaTx(t));
+  const linhas=l.map(t=>sel?linhaTx(t).replace(/<li class="row( tx)?">/,`<li class="row$1"><label class="chk"><input type="checkbox" data-a="selTx" data-id="${esc(t.id)}"${sel.has(t.id)?' checked':''} aria-label="Selecionar ${esc(t.desc)}"></label>`):linhaTx(t));
   const barraSel=sel?`<div class="tools sel-barra"><b>${sel.size} ${sel.size===1?'selecionado':'selecionados'}</b><button class="btn sm ghost" data-a="selTodos">${l.length&&sel.size===l.length?'Desmarcar todos':'Selecionar todos'}</button><span class="sp"></span><button class="btn sm ghost" data-a="selSair">Cancelar</button><button class="btn sm danger" data-a="selExcluir"${sel.size?'':' disabled'}>Excluir selecionados</button></div>`:'';
   return `<div class="head"><h1>Transações</h1><span class="sp"></span><button class="btn" data-a="importar">Importar extrato do banco</button><button class="btn pri" data-a="novaTx">Novo lançamento</button></div>
   <section class="card"><div class="tools">${seletorMes()}<select id="filtro-conta" aria-label="Filtrar por conta ou cartão"><option value="">Todas as contas</option>${cartoes.length?`<option value="cartoes"${f==='cartoes'?' selected':''}>Só cartões de crédito</option>`:''}${S.contas.map(c=>`<option value="${esc(c.id)}"${f===c.id?' selected':''}>${esc(c.nome)}</option>`).join('')}</select>
@@ -1145,22 +1147,33 @@ function formCartao(fixo,pre,x){
   const ini=x?{desc:x.nome,valor:x.total,contaId:x.c.id,data:x.data,catId:x.catId,parc:x.n,pagas:x.pagas}
     :{contaId:(cf||cartoes[0]).id,data:hoje(),parc:1,...(pre||{})};
   if(!x)ini.pagas=parcelasVencidas(S.contas.find(c=>c.id===ini.contaId),ini.data,parseInt(ini.parc)||1);
-  abrirForm({titulo:x?'Editar compra':cf?`Nova compra no ${cf.nome}`:'Compra no cartão',valores:ini,
-    campos:[{k:'desc',l:'Descrição',req:true},{k:'valor',l:'Valor total da compra (R$)',t:'money'},{k:'contaId',l:'Cartão',t:'select',o:cartoes.map(c=>({v:c.id,t:c.nome}))},{k:'data',l:'Data da compra',t:'date',req:true},
-      {k:'catId',l:'Categoria',t:'select',o:opCats('Sem categoria','desp')},{k:'parc',l:'Número de parcelas',t:'number'},
-      {k:'pagas',l:'Parcelas já pagas',t:'number',dica:'As de faturas que já venceram já vêm contadas. Depois dá para mudar parcela por parcela.'}],
+  const titulo=x?'Editar compra':cf?`Nova compra no ${cf.nome}`:'Nova compra no cartão',v=ini;
+  // Mesmo modelo do "Novo lançamento": valor grande no topo, data em botões, categoria e cartão com ícone.
+  const corpo=`<div class="tx-topo"><h2 id="cc-tit">${esc(titulo)}</h2><span class="sp"></span><button type="button" class="tx-x" data-a="fechar" aria-label="Fechar">×</button></div>
+    <input type="hidden" id="f-tipo" value="desp">
+    ${txLinha(ICO_TX.valor,`<span class="tx-rs">R$</span><input id="f-valor" inputmode="decimal" placeholder="0,00" autocomplete="off" aria-label="Valor total da compra" value="${v.valor?esc((v.valor/100).toFixed(2).replace('.',',')):''}"><small class="tx-dica">valor total</small>`,'tx-valor')}
+    ${txDataLinha('f-data',v.data)}
+    ${txLinha(ICO_TX.desc,`<input id="f-desc" placeholder="Descrição" autocomplete="off" aria-label="Descrição" value="${esc(v.desc||'')}">`)}
+    ${txPickLinha('catId',v.catId)}
+    ${cf&&!x?`<input type="hidden" id="f-contaId" value="${esc(v.contaId)}">`:txPickLinha('contaId',v.contaId)}
+    ${txLinha(ICO_TX.parc,`<label class="tx-rot" for="f-parc">Parcelas</label><input type="number" class="tx-num" id="f-parc" min="1" max="48" value="${esc(v.parc||1)}">`)}
+    ${txLinha(ICO_TX.pago,`<label class="tx-sw" for="f-pagas"><span>Parcelas já pagas</span><small>As de faturas que já venceram já vêm contadas. Depois dá para mudar parcela por parcela.</small></label><input type="number" class="tx-num" id="f-pagas" min="0" value="${esc(v.pagas||0)}">`,'tx-pagas')}`;
+  let ult='';
+  // Mudou data, parcelas ou cartão: refaz a conta das parcelas que caem em faturas já vencidas.
+  const ver=mudou=>{const el=$('#f-pagas'),lab=el.closest('.tx-linha'),d=$('#f-data').value,n=clampN(parseInt($('#f-parc').value)||1,1,48),c=cartoes.find(y=>y.id===$('#f-contaId').value),q=parcelasVencidas(c,d,n);
+    if(mudou)el.value=q;el.max=n;const mostra=q>0||(parseInt(el.value)||0)>0;lab.hidden=!mostra;lab.style.display=mostra?'':'none';
+    const e=$('#f-err');if(d&&!dataCompraOk(d)){e.style.color='var(--neg)';e.textContent=`Confira a data: ${fmtData(d)} parece muito ${d<hoje()?'antiga':'à frente'}.`}
+    else if(e.dataset.fixo){e.style.color='var(--muted)';e.textContent=e.dataset.fixo}else if(e.style.color!=='var(--pos)')e.textContent=''};
+  abrirForm({titulo:'',classe:'tx-form',corpo,editando:!!x,foco:'#f-valor',contasPick:cartoes,
+    rodape:x?'<button type="button" class="btn ghost" data-a="fechar">Cancelar</button><button class="btn pri">Salvar</button>':'<button type="button" class="btn ghost" data-a="salvarNova">Salvar e criar nova</button><button class="btn pri">Salvar</button>',
+    criarNova:o=>{formCartao(fixo,{contaId:o.contaId,data:o.data,catId:o.catId});const e=$('#f-err');e.style.color='var(--pos)';e.textContent='Salvo! Pode lançar a próxima.'},
+    atualizar(){txLinhasAtualizar();const k=[$('#f-data').value,$('#f-parc').value,$('#f-contaId').value].join('|');if(k!==ult){const pri=!ult;ult=k;ver(!pri)}},
+    campos:[{k:'valor',l:'Valor',t:'money'},{k:'data',l:'Data da compra',req:true},{k:'desc',l:'Descrição',req:true},{k:'catId'},{k:'contaId'},{k:'parc'},{k:'pagas'}],
     salvar(o){const c=cartoes.find(y=>y.id===o.contaId);if(!c)return 'Escolha o cartão.';
       const n=clampN(parseInt(o.parc)||1,1,48);if(parseInt(o.pagas)>n)return `São ${n} parcelas: no máximo ${n} já pagas.`;
       gravarCompra(c,o,x)},
     excluir:x?()=>removerCompra(x):null,
-    aoAbrir(){if(cf&&!x){const l=$('#f-contaId').closest('label');l.hidden=true;l.style.display='none'}
-      const el=$('#f-pagas'),lab=el.closest('label');el.min=0;$('#f-parc').min=1;$('#f-parc').max=48;
-      // Mudou data, parcelas ou cartão: refaz a conta das parcelas que caem em faturas já vencidas.
-      const ver=mudou=>{const d=$('#f-data').value,n=clampN(parseInt($('#f-parc').value)||1,1,48),c=cartoes.find(y=>y.id===$('#f-contaId').value),q=parcelasVencidas(c,d,n);
-        if(mudou)el.value=q;el.max=n;const mostra=q>0||(parseInt(el.value)||0)>0;lab.hidden=!mostra;lab.style.display=mostra?'':'none';
-        const e=$('#f-err');if(d&&!dataCompraOk(d)){e.style.color='var(--neg)';e.textContent=`Confira a data: ${fmtData(d)} parece muito ${d<hoje()?'antiga':'à frente'}.`}
-        else if(e.dataset.fixo)e.textContent=e.dataset.fixo;else e.textContent=''};
-      ['#f-data','#f-parc','#f-contaId'].forEach(s=>{$(s).addEventListener('input',()=>ver(true));$(s).addEventListener('change',()=>ver(true))});ver(false)}});
+    aoAbrir(){if(![hoje(),addDias(hoje(),-1)].includes(v.data))$('#f-data').dataset.outro='1';txAtualizar()}});
   if(x){const pp=x.l.filter(t=>t.fatPaga).length,e=$('#f-err');e.style.color='var(--muted)';
     e.textContent=e.dataset.fixo=(x.n>1?`Compra em ${x.n} parcelas. Ao salvar, as parcelas são refeitas.`:'')+(pp?` ${pp===1?'1 parcela foi paga':pp+' parcelas foram pagas'} por pagamento e continua${pp===1?'':'m'} paga${pp===1?'':'s'}.`:'');}
 }
@@ -2151,7 +2164,7 @@ document.addEventListener('input',e=>{if(e.target.id==='f-nome')atualizarEscolha
 // Novo lançamento: ícones das linhas e as listas de categoria/conta com ícone.
 const ICO_TX={valor:'M5 3h14v18H5z M8 6.5h8v3.5H8z M8.5 14h.01 M12 14h.01 M15.5 14h.01 M8.5 17.5h.01 M12 17.5h.01 M15.5 17.5h.01',
   pago:'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M8 12.5l2.7 2.7L16 9.5',data:ICONES.agenda,desc:'M6 3h9l4 4v14H6z M14 3v5h5 M9 13h7 M9 17h5',
-  cat:'M6 3h12v18l-6-4-6 4z',conta:ICONES.contas,seta:'M6 9l6 6 6-6'};
+  cat:'M6 3h12v18l-6-4-6 4z',parc:'M3 6h18v12H3z M3 10h18 M7 15h4',repete:'M17 2l4 4-4 4 M3 11V9a3 3 0 0 1 3-3h15 M7 22l-4-4 4-4 M21 13v2a3 3 0 0 1-3 3H3',fim:'M5 21V4 M5 4h12l-2.5 4L17 12H5',conta:ICONES.contas,seta:'M6 9l6 6 6-6'};
 function chipPick(k,id){
   if(k==='catId'){const c=S.cats.find(x=>x.id===id);return `<span class="chip-sel">${bolhaCat(c)}<b>${esc(c?nomeCat(c.id):'Sem categoria')}</b></span>`}
   const c=S.contas.find(x=>x.id===id);
@@ -2160,10 +2173,23 @@ function chipPick(k,id){
 function opcoesPick(k,tipo){
   const b=(id,html,sub)=>`<button type="button" role="option" class="pick-op${sub?' sub':''}" data-a="txEsc" data-k="${k}" data-id="${esc(id)}">${html}</button>`;
   if(k==='catId')return [b('',chipPick('catId',''))].concat(principais(tipo).flatMap(c=>[b(c.id,`${bolhaCat(c)}<span>${esc(c.nome)}</span>`)].concat(filhas(c.id).map(f=>b(f.id,`${bolhaCat(f)}<span>${esc(f.nome)}</span>`,true))))).join('');
-  return [b('',chipPick('contaId',''))].concat(S.contas.map(c=>b(c.id,`${seloBanco(c)}<span>${esc(c.nome)}<small>${esc(c.tipo)}</small></span>`))).join('');
+  const contas=(F&&F.contasPick)||S.contas;
+  return (F&&F.contasPick?[]:[b('',chipPick('contaId',''))]).concat(contas.map(c=>b(c.id,`${seloBanco(c)}<span>${esc(c.nome)}<small>${esc(c.tipo)}</small></span>`))).join('');
+}
+// Linhas do modelo "Novo lançamento" (ícone à esquerda + conteúdo), usadas também na compra no cartão e na conta recorrente.
+const txLinha=(ico,html,cls='')=>`<div class="tx-linha ${cls}"><span class="tx-i">${svgIco(ico)}</span>${html}</div>`;
+const txPickLinha=(k,val)=>txLinha(k==='catId'?ICO_TX.cat:ICO_TX.conta,`<input type="hidden" id="f-${k}" value="${esc(val||'')}"><button type="button" class="pick-btn" data-a="txPick" data-k="${k}" aria-haspopup="listbox" aria-expanded="false" aria-label="${k==='catId'?'Categoria':'Conta ou cartão'}">${chipPick(k,val)}<span class="sp"></span>${svgIco(ICO_TX.seta)}</button><div class="pick-lista" id="pl-${k}" role="listbox" hidden></div>`,'pick');
+const txDataLinha=(id,val,rotulo)=>txLinha(ICO_TX.data,`${rotulo?`<span class="tx-rot">${esc(rotulo)}</span>`:''}<div class="chips" role="group" aria-label="${esc(rotulo||'Data')}"><button type="button" class="chip" data-a="txData" data-d="0">Hoje</button><button type="button" class="chip" data-a="txData" data-d="-1">Ontem</button><button type="button" class="chip" data-a="txData" data-d="outro">Outros…</button></div><input type="date" id="${id}" value="${esc(val||'')}" aria-label="${esc(rotulo||'Data')}">`);
+// Atualiza os botões de categoria/conta e os chips de data do formulário aberto.
+function txLinhasAtualizar(){
+  ['catId','contaId'].forEach(k=>{const b=document.querySelector(`.pick-btn[data-k="${k}"]`);if(b)b.innerHTML=chipPick(k,$('#f-'+k).value)+'<span class="sp"></span>'+svgIco(ICO_TX.seta)});
+  const i=$('#f-data');if(!i)return;const d=i.value,h=hoje(),kd=i.dataset.outro?'outro':d===h?'0':d===addDias(h,-1)?'-1':'outro';
+  document.querySelectorAll('[data-a="txData"]').forEach(b=>b.classList.toggle('on',b.dataset.d===kd));
+  i.hidden=kd!=='outro';
 }
 function fecharPicks(){document.querySelectorAll('.pick-lista').forEach(l=>l.hidden=true);document.querySelectorAll('.pick-btn').forEach(b=>b.setAttribute('aria-expanded','false'))}
 function txAtualizar(){
+  if(F&&F.atualizar)return F.atualizar(); // formulários no mesmo modelo (compra no cartão, conta recorrente)
   if(!$('#f-tipo')||!$('#tx-tit'))return;
   const tipo=$('#f-tipo').value,rec=tipo==='rec',conta=S.contas.find(c=>c.id===$('#f-contaId').value),noCartao=!rec&&conta&&ehCartao(conta);
   $('#tx-tit').textContent=(F&&F.editando?'Editar ':'Nova ')+(rec?'receita':'despesa');
@@ -2172,10 +2198,7 @@ function txAtualizar(){
   const pg=$('#f-pago');$('#tx-pago-l').textContent=rec?'Foi recebida':'Foi paga';
   pg.disabled=!!noCartao;if(noCartao)pg.checked=false;$('#tx-pago-d').textContent=noCartao?'Compra no cartão fica na fatura até ela ser paga':'';
   const cat=S.cats.find(c=>c.id===$('#f-catId').value);if(cat&&cat.tipo!==tipo)$('#f-catId').value=''; // categoria tem que ser do mesmo tipo
-  ['catId','contaId'].forEach(k=>{const b=document.querySelector(`.pick-btn[data-k="${k}"]`);if(b)b.innerHTML=chipPick(k,$('#f-'+k).value)+'<span class="sp"></span>'+svgIco(ICO_TX.seta)});
-  const i=$('#f-data'),d=i.value,h=hoje(),kd=i.dataset.outro?'outro':d===h?'0':d===addDias(h,-1)?'-1':'outro';
-  document.querySelectorAll('[data-a="txData"]').forEach(b=>b.classList.toggle('on',b.dataset.d===kd));
-  i.hidden=kd!=='outro';
+  txLinhasAtualizar();const d=$('#f-data').value,h=hoje();
   // Compra antiga parcelada: oferece marcar as parcelas das faturas anteriores como pagas.
   // (No cartão isso fica no formulário da compra.)
   const la=$('#tx-antes');if(la){let qtd=0,tot=0;const nc=false;
@@ -2185,9 +2208,9 @@ function txAtualizar(){
     $('#tx-antes-d').textContent=!qtd?'':F&&F.editando?`Marca ${qtd===1?'1 parcela':qtd+' parcelas'} desta compra ${nc?'de faturas anteriores':'com data passada'} como ${rec?'recebidas':'pagas'}`
       :tot===1?'A fatura desta compra já venceu':`${qtd} de ${tot} parcelas ${nc?'caem em faturas anteriores à atual':'têm data que já passou'}`}
 }
-document.addEventListener('change',e=>{if(e.target.id!=='f-data'||!$('#tx-tit'))return;const p=$('#f-pago');if(e.target.value>hoje()&&!p.disabled)p.checked=false;txAtualizar()}); // data futura = ainda vai pagar
+document.addEventListener('change',e=>{if(e.target.id!=='f-data'||!(F&&F.atualizar)&&!$('#tx-tit'))return;const p=$('#f-pago');if(p&&e.target.value>hoje()&&!p.disabled)p.checked=false;txAtualizar()}); // data futura = ainda vai pagar
 document.addEventListener('click',e=>{if(!e.target.closest('.pick'))fecharPicks()});
-document.addEventListener('input',e=>{if(e.target.id==='f-parc'&&$('#tx-tit'))txAtualizar()});
+document.addEventListener('input',e=>{if(e.target.id==='f-parc'&&(F&&F.atualizar||$('#tx-tit')))txAtualizar()});
 function formTx(t,padrao,titulo){
   if(t&&t.inv)return formTxInv(t); // parcela, aporte, lance... ligado a Patrimônio
   if(t&&t.meta)return formGuardar(t.meta,t.tipo,t); // dinheiro guardado ou resgatado de uma meta
@@ -2195,13 +2218,12 @@ function formTx(t,padrao,titulo){
   if(t&&t.transf)return formTransf(t); // transferência tem formulário próprio
   const cc=cartaoDe(t);if(cc){const x=compraDaParcela(cc,t);if(x)return formCartao(null,null,x)} // compra no cartão: edita a compra inteira
   const novo=!t,v=t?{...t}:{tipo:'desp',data:hoje(),pago:true,parc:1,catId:'',contaId:'',pessoaId:'',...(padrao||{})};
-  const linha=(ico,html,cls='')=>`<div class="tx-linha ${cls}"><span class="tx-i">${svgIco(ico)}</span>${html}</div>`;
-  const pick=k=>linha(k==='catId'?ICO_TX.cat:ICO_TX.conta,`<input type="hidden" id="f-${k}" value="${esc(v[k]||'')}"><button type="button" class="pick-btn" data-a="txPick" data-k="${k}" aria-haspopup="listbox" aria-expanded="false" aria-label="${k==='catId'?'Categoria':'Conta ou cartão'}">${chipPick(k,v[k])}<span class="sp"></span>${svgIco(ICO_TX.seta)}</button><div class="pick-lista" id="pl-${k}" role="listbox" hidden></div>`,'pick');
+  const linha=txLinha,pick=k=>txPickLinha(k,v[k]);
   const corpo=`<div class="tx-topo"><h2 id="tx-tit">${novo?'Nova despesa':'Editar despesa'}</h2><div class="seg" role="group" aria-label="Tipo de lançamento"><button type="button" data-a="txTipo" data-v="desp">Despesa</button><button type="button" data-a="txTipo" data-v="rec">Receita</button>${novo?'<button type="button" data-a="txTipo" data-v="meta">Meta</button>':''}</div><span class="sp"></span><button type="button" class="tx-x" data-a="fechar" aria-label="Fechar">×</button></div>
     <input type="hidden" id="f-tipo" value="${esc(v.tipo)}">
     ${linha(ICO_TX.valor,`<span class="tx-rs">R$</span><input id="f-valor" inputmode="decimal" placeholder="0,00" autocomplete="off" aria-label="Valor" value="${v.valor?esc((v.valor/100).toFixed(2).replace('.',',')):''}">`,'tx-valor')}
     ${linha(ICO_TX.pago,`<label class="tx-sw" for="f-pago"><span id="tx-pago-l">Foi paga</span><small id="tx-pago-d"></small></label><span class="sp"></span><input type="checkbox" class="switch" id="f-pago"${v.pago?' checked':''}>`)}
-    ${linha(ICO_TX.data,`<div class="chips" role="group" aria-label="Data"><button type="button" class="chip" data-a="txData" data-d="0">Hoje</button><button type="button" class="chip" data-a="txData" data-d="-1">Ontem</button><button type="button" class="chip" data-a="txData" data-d="outro">Outros…</button></div><input type="date" id="f-data" value="${esc(v.data)}" aria-label="Data">`)}
+    ${txDataLinha('f-data',v.data)}
     ${linha(ICO_TX.pago,`<label class="tx-sw" for="f-antes"><span id="tx-antes-l">Parcelas anteriores já pagas</span><small id="tx-antes-d"></small></label><span class="sp"></span><input type="checkbox" class="switch" id="f-antes"${novo?' checked':''}>`,'tx-antes" id="tx-antes" hidden data-x="')}
     ${linha(ICO_TX.desc,`<input id="f-desc" placeholder="Descrição" autocomplete="off" aria-label="Descrição" value="${esc(v.desc||'')}">`)}
     ${pick('catId')}${pick('contaId')}
@@ -2263,20 +2285,42 @@ function fecharMaisMenu(){const m=$('#mais-menu');if(m)m.remove();const b=docume
 document.addEventListener('click',e=>{if($('#mais-menu')&&!e.target.closest('#mais-menu')&&!e.target.closest('.nav-mais'))fecharMaisMenu()},true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')fecharMaisMenu()});
 function formRec(r){
-  abrirForm({titulo:r?'Editar conta recorrente':'Nova conta recorrente',valores:r||{tipo:'desp',freq:'mensal',prox:hoje()},
-    campos:[{k:'desc',l:'Descrição',req:true},{k:'valor',l:'Valor (R$)',t:'money'},{k:'tipo',l:'Tipo',t:'select',o:[{v:'desp',t:'Despesa'},{v:'rec',t:'Receita'}]},{k:'freq',l:'Repete',t:'select',o:[{v:'mensal',t:'Todo mês'},{v:'semanal',t:'Toda semana'},{v:'anual',t:'Todo ano'}]},
-      {k:'prox',l:r?'Próximo vencimento a lançar':'Primeiro vencimento',t:'date',req:true},{k:'fim',l:'Termina em (opcional)',t:'date'},{k:'catId',l:'Categoria',t:'select',o:opCats('Sem categoria')},{k:'contaId',l:'Conta ou cartão',t:'select',o:op(S.contas,'Sem conta')}],
-    salvar(o){o.dia=dt(o.prox).getDate();if(r)Object.assign(r,o);else S.rec.push({...o,id:uid()});salvar('rec');gerarRecorrencias()},
+  // Mesmo modelo do "Novo lançamento": Despesa/Receita no topo, valor grande, repetição em botões, categoria e conta com ícone.
+  const v=r?{...r}:{tipo:'desp',freq:'mensal',prox:hoje(),catId:'',contaId:''};
+  const FQ=[['mensal','Todo mês'],['semanal','Toda semana'],['anual','Todo ano']];
+  const corpo=`<div class="tx-topo"><h2 id="rec-tit">${r?'Editar conta recorrente':'Nova conta recorrente'}</h2><div class="seg" role="group" aria-label="Tipo"><button type="button" data-a="txTipo" data-v="desp">Despesa</button><button type="button" data-a="txTipo" data-v="rec">Receita</button></div><span class="sp"></span><button type="button" class="tx-x" data-a="fechar" aria-label="Fechar">×</button></div>
+    <input type="hidden" id="f-tipo" value="${esc(v.tipo)}"><input type="hidden" id="f-freq" value="${esc(v.freq||'mensal')}">
+    ${txLinha(ICO_TX.valor,`<span class="tx-rs">R$</span><input id="f-valor" inputmode="decimal" placeholder="0,00" autocomplete="off" aria-label="Valor" value="${v.valor?esc((v.valor/100).toFixed(2).replace('.',',')):''}">`,'tx-valor')}
+    ${txLinha(ICO_TX.repete,`<div class="chips" role="group" aria-label="Repete">${FQ.map(([k,n])=>`<button type="button" class="chip" data-a="recFreq" data-v="${k}">${n}</button>`).join('')}</div>`)}
+    ${txLinha(ICO_TX.data,`<label class="tx-rot" for="f-prox">${r?'Próximo vencimento a lançar':'Primeiro vencimento'}</label><input type="date" class="tx-dt" id="f-prox" value="${esc(v.prox||'')}">`)}
+    ${txLinha(ICO_TX.fim,`<label class="tx-rot" for="f-fim">Termina em <small>(opcional)</small></label><input type="date" class="tx-dt" id="f-fim" value="${esc(v.fim||'')}">`)}
+    ${txLinha(ICO_TX.desc,`<input id="f-desc" placeholder="Descrição" autocomplete="off" aria-label="Descrição" value="${esc(v.desc||'')}">`)}
+    ${txPickLinha('catId',v.catId)}${txPickLinha('contaId',v.contaId)}`;
+  abrirForm({titulo:'',classe:'tx-form',corpo,editando:!!r,foco:'#f-valor',
+    rodape:'<button type="button" class="btn ghost" data-a="fechar">Cancelar</button><button class="btn pri">Salvar</button>',
+    atualizar(){const tipo=$('#f-tipo').value,rec=tipo==='rec';
+      $('#rec-tit').textContent=(r?'Editar ':'Nova ')+(rec?'receita recorrente':'conta recorrente');
+      document.querySelectorAll('[data-a="txTipo"]').forEach(b=>{b.classList.toggle('on',b.dataset.v===tipo);b.setAttribute('aria-pressed',String(b.dataset.v===tipo))});
+      document.querySelectorAll('[data-a="recFreq"]').forEach(b=>{b.classList.toggle('on',b.dataset.v===$('#f-freq').value);b.setAttribute('aria-pressed',String(b.dataset.v===$('#f-freq').value))});
+      $('#f-valor').classList.toggle('rec',rec);
+      const cat=S.cats.find(c=>c.id===$('#f-catId').value);if(cat&&cat.tipo!==tipo)$('#f-catId').value=''; // categoria tem que ser do mesmo tipo
+      txLinhasAtualizar()},
+    aoAbrir:()=>txAtualizar(),
+    campos:[{k:'tipo'},{k:'valor',l:'Valor',t:'money'},{k:'freq'},{k:'prox',l:r?'Próximo vencimento a lançar':'Primeiro vencimento',req:true},{k:'fim'},{k:'desc',l:'Descrição',req:true},{k:'catId'},{k:'contaId'}],
+    salvar(o){if(o.fim&&o.fim<o.prox)return 'A data de término tem que ser depois do primeiro vencimento.';
+      o.dia=dt(o.prox).getDate();if(r)Object.assign(r,o);else S.rec.push({...o,id:uid()});salvar('rec');gerarRecorrencias()},
     excluir:r?()=>{const fora=S.tx.filter(t=>t.recId===r.id&&!t.pago);S.tx=S.tx.filter(t=>!fora.includes(t));S.rec=S.rec.filter(x=>x!==r);salvar('rec');salvarTx(...fora.map(t=>t.data))}:null});
 }
 function formConta(c,cartao){
   const eCartao=c?ehCartao(c):!!cartao,diaOk=v=>v===''||v==null||(Number.isInteger(+v)&&+v>=1&&+v<=31);
   abrirForm({titulo:c?(eCartao?'Editar cartão':'Editar conta'):eCartao?'Novo cartão':'Nova conta',valores:c||{tipo:eCartao?'Cartão de crédito':'Conta corrente',saldo:0},
-    campos:[{k:'nome',l:'Nome',req:true},{k:'tipo',l:'Tipo',t:'select',o:['Conta corrente','Poupança','Cartão de crédito','Dinheiro'].map(x=>({v:x,t:x}))},
+    // Cartão é sempre "Cartão de crédito": o campo Tipo só aparece em contas.
+    campos:[{k:'nome',l:'Nome',req:true}].concat(eCartao?[]:[{k:'tipo',l:'Tipo',t:'select',o:['Conta corrente','Poupança','Cartão de crédito','Dinheiro'].map(x=>({v:x,t:x}))}],[
       {k:'banco',l:'Banco (cor e ícone)',t:'select',o:[{v:'',t:'Reconhecer pelo nome'}].concat(Object.entries(BANCOS).map(([k,b])=>({v:k,t:b[0]})))}].concat(eCartao
       ?[{k:'bandeira',l:'Bandeira',t:'select',o:[{v:'',t:'Não informar'}].concat(Object.entries(BANDEIRAS).map(([k,n])=>({v:k,t:n})))},{k:'limite',l:'Limite do cartão (R$)',t:'money',req:false},{k:'fecha',l:'Dia de fechamento da fatura',t:'number'},{k:'venc',l:'Dia do vencimento da fatura',t:'number'}]
-      :[{k:'saldo',l:'Saldo inicial (R$)',t:'money',req:false}]),
+      :[{k:'saldo',l:'Saldo inicial (R$)',t:'money',req:false}])),
     salvar(o){
+      if(eCartao)o.tipo='Cartão de crédito';
       if(!diaOk(o.venc))return 'O dia do vencimento precisa ser um número de 1 a 31.';
       if(!diaOk(o.fecha))return 'O dia de fechamento precisa ser um número de 1 a 31.';
       if(o.fecha&&o.venc&&+o.fecha===+o.venc)return 'O fechamento e o vencimento não podem ser no mesmo dia.';
@@ -2457,9 +2501,10 @@ const A={
   txPick(el){const l=$('#pl-'+el.dataset.k),abrir=l.hidden;fecharPicks();if(abrir){l.innerHTML=opcoesPick(el.dataset.k,$('#f-tipo').value);l.hidden=false;el.setAttribute('aria-expanded','true')}},
   txEsc(el){$('#f-'+el.dataset.k).value=el.dataset.id;fecharPicks();
     // Escolheu um cartão numa despesa nova: segue no formulário de compra no cartão, com o que já foi digitado.
-    const c=el.dataset.k==='contaId'&&F&&!F.editando&&$('#f-tipo').value==='desp'&&S.contas.find(x=>x.id===el.dataset.id&&ehCartao(x));
+    const c=el.dataset.k==='contaId'&&F&&!F.editando&&!F.atualizar&&$('#f-tipo').value==='desp'&&S.contas.find(x=>x.id===el.dataset.id&&ehCartao(x));
     if(c){const v=parseMoney($('#f-valor').value),pre={contaId:c.id,desc:$('#f-desc').value.trim(),data:$('#f-data').value||hoje(),catId:$('#f-catId').value,parc:($('#f-parc')||{}).value||1};if(v>0)pre.valor=v;fechar();formCartao(null,pre);return}
     txAtualizar()},
+  recFreq(el){$('#f-freq').value=el.dataset.v;txAtualizar()},
   salvarNova(){if(F){F._nova=true;$('#form').requestSubmit()}},
   selEntrar(){U.selTx=new Set();render()},
   selSair(){U.selTx=null;render()},
