@@ -2174,7 +2174,7 @@ function opcoesPick(k,tipo){
   const b=(id,html,sub)=>`<button type="button" role="option" class="pick-op${sub?' sub':''}" data-a="txEsc" data-k="${k}" data-id="${esc(id)}">${html}</button>`;
   if(k==='catId')return [b('',chipPick('catId',''))].concat(principais(tipo).flatMap(c=>[b(c.id,`${bolhaCat(c)}<span>${esc(c.nome)}</span>`)].concat(filhas(c.id).map(f=>b(f.id,`${bolhaCat(f)}<span>${esc(f.nome)}</span>`,true))))).join('');
   const contas=(F&&F.contasPick)||S.contas;
-  return (F&&F.contasPick?[]:[b('',chipPick('contaId',''))]).concat(contas.map(c=>b(c.id,`${seloBanco(c)}<span>${esc(c.nome)}<small>${esc(c.tipo)}</small></span>`))).join('');
+  return (F&&F.contasPick&&!F.semConta?[]:[b('',chipPick('contaId',''))]).concat(contas.map(c=>b(c.id,`${seloBanco(c)}<span>${esc(c.nome)}<small>${esc(c.tipo)}</small></span>`))).join('');
 }
 // Linhas do modelo "Novo lançamento" (ícone à esquerda + conteúdo), usadas também na compra no cartão e na conta recorrente.
 const txLinha=(ico,html,cls='')=>`<div class="tx-linha ${cls}"><span class="tx-i">${svgIco(ico)}</span>${html}</div>`;
@@ -2287,6 +2287,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')fecharMaisMenu()});
 function formRec(r){
   // Mesmo modelo do "Novo lançamento": Despesa/Receita no topo, valor grande, repetição em botões, categoria e conta com ícone.
   const v=r?{...r}:{tipo:'desp',freq:'mensal',prox:hoje(),catId:'',contaId:''};
+  if(S.contas.some(c=>c.id===v.contaId&&ehCartao(c)))v.contaId=''; // recorrente antiga ligada a cartão: pede uma conta
   const FQ=[['mensal','Todo mês'],['semanal','Toda semana'],['anual','Todo ano']];
   const corpo=`<div class="tx-topo"><h2 id="rec-tit">${r?'Editar conta recorrente':'Nova conta recorrente'}</h2><div class="seg" role="group" aria-label="Tipo"><button type="button" data-a="txTipo" data-v="desp">Despesa</button><button type="button" data-a="txTipo" data-v="rec">Receita</button></div><span class="sp"></span><button type="button" class="tx-x" data-a="fechar" aria-label="Fechar">×</button></div>
     <input type="hidden" id="f-tipo" value="${esc(v.tipo)}"><input type="hidden" id="f-freq" value="${esc(v.freq||'mensal')}">
@@ -2296,7 +2297,8 @@ function formRec(r){
     ${txLinha(ICO_TX.fim,`<label class="tx-rot" for="f-fim">Termina em <small>(opcional)</small></label><input type="date" class="tx-dt" id="f-fim" value="${esc(v.fim||'')}">`)}
     ${txLinha(ICO_TX.desc,`<input id="f-desc" placeholder="Descrição" autocomplete="off" aria-label="Descrição" value="${esc(v.desc||'')}">`)}
     ${txPickLinha('catId',v.catId)}${txPickLinha('contaId',v.contaId)}`;
-  abrirForm({titulo:'',classe:'tx-form',corpo,editando:!!r,foco:'#f-valor',
+  // Conta recorrente não vai para cartão de crédito: só contas (corrente, poupança, dinheiro) ou "Sem conta".
+  abrirForm({titulo:'',classe:'tx-form',corpo,editando:!!r,foco:'#f-valor',contasPick:S.contas.filter(c=>!ehCartao(c)),semConta:true,
     rodape:'<button type="button" class="btn ghost" data-a="fechar">Cancelar</button><button class="btn pri">Salvar</button>',
     atualizar(){const tipo=$('#f-tipo').value,rec=tipo==='rec';
       $('#rec-tit').textContent=(r?'Editar ':'Nova ')+(rec?'receita recorrente':'conta recorrente');
@@ -2307,7 +2309,8 @@ function formRec(r){
       txLinhasAtualizar()},
     aoAbrir:()=>txAtualizar(),
     campos:[{k:'tipo'},{k:'valor',l:'Valor',t:'money'},{k:'freq'},{k:'prox',l:r?'Próximo vencimento a lançar':'Primeiro vencimento',req:true},{k:'fim'},{k:'desc',l:'Descrição',req:true},{k:'catId'},{k:'contaId'}],
-    salvar(o){if(o.fim&&o.fim<o.prox)return 'A data de término tem que ser depois do primeiro vencimento.';
+    salvar(o){if(S.contas.some(c=>c.id===o.contaId&&ehCartao(c)))return 'Conta recorrente não pode ir para cartão de crédito. Escolha uma conta.';
+      if(o.fim&&o.fim<o.prox)return 'A data de término tem que ser depois do primeiro vencimento.';
       o.dia=dt(o.prox).getDate();if(r)Object.assign(r,o);else S.rec.push({...o,id:uid()});salvar('rec');gerarRecorrencias()},
     excluir:r?()=>{const fora=S.tx.filter(t=>t.recId===r.id&&!t.pago);S.tx=S.tx.filter(t=>!fora.includes(t));S.rec=S.rec.filter(x=>x!==r);salvar('rec');salvarTx(...fora.map(t=>t.data))}:null});
 }
